@@ -21,6 +21,7 @@ import baritone.Baritone;
 import baritone.api.event.events.ChunkEvent;
 import baritone.api.pathing.goals.Goal;
 import baritone.api.pathing.goals.GoalNear;
+import baritone.api.utils.Helper;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
@@ -35,7 +36,7 @@ import java.util.Set;
  * When one is found while searching, it notifies the player and stops the search so the
  * command layer can set a landing goal.
  */
-public final class FindElytraBehavior extends Behavior {
+public final class FindElytraBehavior extends Behavior implements Helper {
 
     private boolean searching = false;
     private final Set<Long> scannedChunks = new HashSet<>();
