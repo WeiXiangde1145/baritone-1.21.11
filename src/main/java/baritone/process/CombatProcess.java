@@ -1073,7 +1073,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         for (int i = 0; i < 9; i++) {
             if (player.getInventory().getItem(i).is(Items.FIREWORK_ROCKET)) {
                 player.getInventory().setSelectedSlot(i);
-                ctx.playerController().processRightClick(player, ctx.world(), InteractionHand.MAIN_HAND);
+                ctx.playerController().processRightClick(ctx.player(), ctx.world(), InteractionHand.MAIN_HAND);
                 return;
             }
         }
