@@ -76,15 +76,11 @@ public final class FallRescueBehavior extends Behavior {
             return;
         }
 
-        // ★ 落地后立刻停止滑翔。否则 isFallFlying() 卡在 true，玩家会锁成
-        //   FALL_FLYING 趴地姿势，即使换了胸甲也动不了。
-        //   另外把"滑翔中但水平速度几乎为零"也视为卡死，直接解锁。
+        // 落地或卡死时把胸甲换回来。FALL_FLYING 标志由 MixinEntity 统一清除
+        // （setSharedFlag 是 protected，只能从 Entity 的 mixin 内部调用）。
         boolean stuckGliding = player.isFallFlying()
                 && player.getDeltaMovement().horizontalDistanceSqr() < 1.0E-4;
         if (player.onGround() || stuckGliding) {
-            if (player.isFallFlying()) {
-                player.setSharedFlag(7, false);
-            }
             if (needSwapBack) {
                 if (swapBackDelay > 0) {
                     swapBackDelay--;

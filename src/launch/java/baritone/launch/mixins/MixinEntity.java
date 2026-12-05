@@ -29,7 +29,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(Entity.class)
-public class MixinEntity {
+public abstract class MixinEntity {
 
     @Shadow
     private float yRot;
@@ -37,8 +37,48 @@ public class MixinEntity {
     @Shadow
     private float xRot;
 
+    @Shadow
+    protected abstract void setSharedFlag(int flag, boolean set);
+
     @Unique
     private RotationMoveEvent motionUpdateRotationEvent;
+
+    @Unique
+    private int baritone$stuckGlideTicks;
+
+    /**
+     * 落地后或长时间水平速度为零（卡死）时强制清除 FALL_FLYING 标志。
+     * 不这么做的话，玩家会锁在滑翔姿态：即使胸甲已经换掉、头顶没有遮挡，
+     * 也会趴在地上动不了。
+     */
+    @Inject(
+            method = "tick",
+            at = @At("HEAD")
+    )
+    private void baritone$stopStuckGlide(CallbackInfo ci) {
+        // noinspection ConstantConditions
+        if (!LocalPlayer.class.isInstance(this)) {
+            return;
+        }
+        LocalPlayer player = (LocalPlayer) (Object) this;
+        if (!player.isFallFlying()) {
+            this.baritone$stuckGlideTicks = 0;
+            return;
+        }
+        if (player.onGround()) {
+            this.setSharedFlag(7, false);
+            this.baritone$stuckGlideTicks = 0;
+            return;
+        }
+        if (player.getDeltaMovement().horizontalDistanceSqr() < 1.0E-4) {
+            if (++this.baritone$stuckGlideTicks > 20) {
+                this.setSharedFlag(7, false);
+                this.baritone$stuckGlideTicks = 0;
+            }
+        } else {
+            this.baritone$stuckGlideTicks = 0;
+        }
+    }
 
     @Inject(
             method = "moveRelative",
