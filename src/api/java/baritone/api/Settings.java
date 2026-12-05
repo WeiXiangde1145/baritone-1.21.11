@@ -1241,6 +1241,16 @@ public final class Settings {
     public final Setting<Double> combatReach = new Setting<>(4.5);
 
     /**
+     * 血量低于这个值就考虑撤退，而不是继续硬拼。
+     */
+    public final Setting<Double> combatRetreatHealth = new Setting<>(6.0);
+
+    /**
+     * 同时缠着玩家的敌人数超过这个值（并且血量接近撤退线）就先脱离，避免被围死。
+     */
+    public final Setting<Integer> combatMaxAttackers = new Setting<>(3);
+
+    /**
      * 是否用 LookBehavior 平滑转向并遵守挥击冷却（更像真人、DPS 略低）。
      * 关闭则直接对准、每个可用 tick 都出手。
      */

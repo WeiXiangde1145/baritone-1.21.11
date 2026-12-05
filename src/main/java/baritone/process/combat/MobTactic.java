@@ -1,4 +1,4 @@
-/*
+﻿/*
  * This file is part of Baritone.
  *
  * Baritone is free software: you can redistribute it and/or modify
@@ -24,14 +24,14 @@ import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.monster.Slime;
 import net.minecraft.world.entity.monster.Witch;
-import net.minecraft.world.entity.monster.Pillager;
-import net.minecraft.world.entity.monster.Spider;
+import net.minecraft.world.entity.monster.illager.Pillager;
+import net.minecraft.world.entity.monster.spider.Spider;
 
 /**
  * How to fight one kind of mob. The "skill" of the combat module lives in these
  * per-mob numbers and flags.
  *
- * @param engageRange     how close we must be to hit (≈ our reach)
+ * @param engageRange     how close we must be to hit (鈮?our reach)
  * @param dangerRange     inside this we take countermeasures (retreat/strafe)
  * @param retreatOnWindup back off when the mob starts a fuse/wind-up (creeper)
  * @param strafeSpeed     how fast to strafe vs ranged attackers
@@ -45,13 +45,13 @@ public record MobTactic(double engageRange, double dangerRange, boolean retreatO
 
     /**
      * Per-mob tactics. Dispatch is tag-first where a vanilla tag covers the family
-     * ({@link EntityTypeTags#SKELETONS} — all skeleton variants + modded skeletons), with a
+     * ({@link EntityTypeTags#SKELETONS} 鈥?all skeleton variants + modded skeletons), with a
      * {@link CombatTags#RANGED} catch-all so modded ranged mobs (added to the tag by a
      * datapack or their mod) get strafe/shield treatment for free. Numeric tactics can't be
-     * tagged — the class checks here stay for supplying hand-tuned numbers, not classification.
+     * tagged 鈥?the class checks here stay for supplying hand-tuned numbers, not classification.
      *
      * <p>Note {@code EntityTypeTags.RAIDERS} deliberately isn't used for "ranged":
-     * Vindicator is a melee raider, so raiders→ranged would regress it.
+     * Vindicator is a melee raider, so raiders鈫抮anged would regress it.
      */
     public static MobTactic forEntity(Entity e) {
         if (e instanceof Creeper)                       return new MobTactic(4.5, 7.0, true, 0.6, false);
@@ -63,14 +63,14 @@ public record MobTactic(double engageRange, double dangerRange, boolean retreatO
         if (e instanceof Blaze)                         return new MobTactic(4.5, 8.0, false, 1.0, true);
         if (e instanceof Slime)                         return new MobTactic(4.5, 3.0, false, 0.6, false);
         if (CombatTags.isRanged(e))                     return new MobTactic(4.5, 8.0, false, 1.0, true);
-        // zombies, husks, drowned, piglins, and everything else → generic melee
+        // zombies, husks, drowned, piglins, and everything else 鈫?generic melee
         return GENERIC;
     }
 
     /**
      * Distance to hold during a melee hit-and-run: just inside our reach (so we can still strike)
      * but outside the mob's vanilla reach (~3.0), so it whiffs while our swing recovers.
-     * Roughly {@code engageRange - 1.0} ≈ 3.5 for a buffed 4.5 reach.
+     * Roughly {@code engageRange - 1.0} 鈮?3.5 for a buffed 4.5 reach.
      */
     public double kiteRange() {
         return Math.max(2.0, engageRange - 1.0);

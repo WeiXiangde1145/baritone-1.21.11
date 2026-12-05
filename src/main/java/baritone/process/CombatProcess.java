@@ -39,7 +39,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.server.MinecraftServer;
@@ -69,9 +69,9 @@ import java.util.concurrent.ThreadLocalRandom;
 /**
  * The skilled PvE fighter. Cheat-style under the hood (direct attack calls, reach buff, smoothed
  * aim) but presented so it looks human. Hunts any mob. Runs a per-tick state machine as a native
- * Baritone process — Baritone is the legs, this is the fighter.
+ * Baritone process 鈥?Baritone is the legs, this is the fighter.
  *
- * <p>States: {@code IDLE → ACQUIRE → (SEARCH) → APPROACH → STRIKE → RECOVER → (RETREAT)}.
+ * <p>States: {@code IDLE 鈫?ACQUIRE 鈫?(SEARCH) 鈫?APPROACH 鈫?STRIKE 鈫?RECOVER 鈫?(RETREAT)}.
  * SEARCH keeps the hunt alive when no target is in range (wander + re-scan + timeout) instead of
  * giving up on the first empty scan.
  *
@@ -85,9 +85,9 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
     private enum State { IDLE, ACQUIRE, SEARCH, APPROACH, STRIKE, RECOVER, LOOT, RETREAT }
 
     /**
-     * Why combat is engaged. {@code MANUAL} is an explicit {@code #hunt} — non-temporary, seizes
+     * Why combat is engaged. {@code MANUAL} is an explicit {@code #hunt} 鈥?non-temporary, seizes
      * control and cancels the underlying task. {@code AUTODEFEND} self-activates to clear a mob
-     * threatening the bot mid-task — temporary, so it freezes (not cancels) the underlying task
+     * threatening the bot mid-task 鈥?temporary, so it freezes (not cancels) the underlying task
      * and yields back when the threat is gone. {@code NONE} = idle.
      */
     private enum Mode { NONE, MANUAL, AUTODEFEND }
@@ -95,7 +95,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
     private static final double SCAN_RANGE = 32.0;
     private static final double PURSUE_RANGE = 64.0;
 
-    // threat detection (client-side; see isHostile — NOT getTarget()-based)
+    // threat detection (client-side; see isHostile 鈥?NOT getTarget()-based)
     private static final double MELEE_THREAT = 2.5;    // a hostile this close is about to swing
     private static final double REACTION_RANGE = 8.0;  // notice closing threats within this
     private static final double SWAP_MARGIN = 0.5;     // hysteresis between near-equidistant mobs
@@ -135,11 +135,11 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
     private long lootDeadline = -1;
 
     // melee rhythm tracking: a mob that just swung (rising edge of the synced `swinging` flag) is on
-    // its attack cooldown — that's the window to drop the shield and strike. We track each mob's last
+    // its attack cooldown 鈥?that's the window to drop the shield and strike. We track each mob's last
     // swing tick and the measured interval between swings (self-calibrating; MeleeAttackGoal's
     // adjustedTickDelay(20) is the baseline until two swings are observed). The shield goes up just
     // before the predicted next swing and comes down the instant the mob is on cooldown, so we block
-    // the imminent hit and then attack during the cooldown — NOT a held block (which would suppress
+    // the imminent hit and then attack during the cooldown 鈥?NOT a held block (which would suppress
     // our own offense and pin us against a clump).
     private final java.util.Map<UUID, Long> meleeLastSwing = new java.util.HashMap<>();      // tick of last detected swing
     private final java.util.Map<UUID, Long> meleeInterval = new java.util.HashMap<>();       // measured cooldown (ticks); absent = unmeasured
@@ -267,7 +267,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         cleanup();
     }
 
-    /** Clear all state and restore attributes. Idempotent — safe to call from onLostControl/stop. */
+    /** Clear all state and restore attributes. Idempotent 鈥?safe to call from onLostControl/stop. */
     private void cleanup() {
         boolean wasActive = isActive();
         boolean wasManual = mode == Mode.MANUAL;
@@ -292,7 +292,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         meleeHoldThisTick = false;
         retreatPinned = false;
         lootDeadline = -1;
-        // force-bow is a test toggle scoped to a single hunt — don't let it linger into the next one
+        // force-bow is a test toggle scoped to a single hunt 鈥?don't let it linger into the next one
         Baritone.settings().combatForceBow.value = false;
         baritone.getInputOverrideHandler().clearAllKeys();
         // Auto-defend yields quietly via yieldAutoDefend; only a manual hunt announces its end.
@@ -338,7 +338,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         return true;
     }
 
-    /** Begin a self-defense engagement. Bypasses filter/pickTarget — auto-defend uses nearestHostile. */
+    /** Begin a self-defense engagement. Bypasses filter/pickTarget 鈥?auto-defend uses nearestHostile. */
     private void beginAutoDefend() {
         mode = Mode.AUTODEFEND;
         filter = null;
@@ -385,7 +385,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         baritone.getInputOverrideHandler().clearAllKeys();
         mode = Mode.NONE;
         setState(State.IDLE);
-        logDirect("Threat cleared — resuming.");
+        logDirect("Threat cleared 鈥?resuming.");
         return new PathingCommand(null, PathingCommandType.DEFER);
     }
 
@@ -398,7 +398,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         try {
             return em.isCreepy();
         } catch (Throwable ignored) {
-            // API drift — treat as aggro so we don't ignore a genuinely threatening enderman.
+            // API drift 鈥?treat as aggro so we don't ignore a genuinely threatening enderman.
             return true;
         }
     }
@@ -423,7 +423,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         Settings s = Baritone.settings();
 
         // ---- auto-defend yield: if no hostile remains in pursuit range, cede control ----
-        // Never stop()/cancelEverything() — that would kill the underlying task. Just drop to IDLE
+        // Never stop()/cancelEverything() 鈥?that would kill the underlying task. Just drop to IDLE
         // and DEFER so MineProcess/etc. resume with their state intact.
         if (mode == Mode.AUTODEFEND && !threatRemains()) {
             return yieldAutoDefend();
@@ -437,11 +437,11 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         int attackers = countNearbyHostiles(REACTION_RANGE);
         if (attackers > s.combatMaxAttackers.value
                 && player.getHealth() < s.combatRetreatHealth.value + 6.0) {
-            // Outnumbered AND not at safe health → back off to create space. A healthy bot keeps
+            // Outnumbered AND not at safe health 鈫?back off to create space. A healthy bot keeps
             // fighting the group (kiting + shield + reach handle multiple mobs); we only retreat
             // from a swarm when we're also hurt enough that trading into it is risky. Without the
             // health gate this fired every tick at full HP vs a group, so the bot fled forever and
-            // never re-engaged "a lot of mobs" — it just ran until they left the reaction range.
+            // never re-engaged "a lot of mobs" 鈥?it just ran until they left the reaction range.
             enterRetreat();
             return cmd();
         }
@@ -464,7 +464,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
                 target = threat;
                 tactic = MobTactic.forEntity(threat);
                 lastGoalPos = null;
-                // don't swap the hotbar slot while a bow is mid-draw — equipBestWeapon would switch
+                // don't swap the hotbar slot while a bow is mid-draw 鈥?equipBestWeapon would switch
                 // to a melee weapon and cancel the charge. Keep the bow; aim retargets to the new mob.
                 if (bowDrawTicks == 0) {
                     equipBestWeapon();
@@ -478,14 +478,13 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
 
         // ---- defensive reflex: shield against incoming projectiles / melee swings ----
         // Skipped entirely while a bow is mid-draw: you can't block and draw at once, and aborting
-        // the draw every tick (raiseShield calls stopBowDraw) meant the bow never charged — the shot
+        // the draw every tick (raiseShield calls stopBowDraw) meant the bow never charged 鈥?the shot
         // kept getting cancelled "like you switched hotbar". While drawing, strafing handles arrows
         // and the shot completes in ~combatBowDrawTicks. Shielding resumes once the draw releases.
         //
         // CRITICAL: the whole reflex is gated on a shield actually being equipped. raiseShield()
         // no-ops when shieldHand()==null, but if we still return REQUEST_PAUSE here combat freezes
-        // every tick (the "auto shield activates even without shield, all combat bugs out" bug) —
-        // the hold never arms, the pause fires forever, and no state ever advances.
+        // every tick (the "auto shield activates even without shield, all combat bugs out" bug) 鈥?        // the hold never arms, the pause fires forever, and no state ever advances.
         // Track melee swing rhythms BEFORE the shield reflex uses them: a mob that just swung is on
         // its attack cooldown (the strike window), and one whose cooldown is expiring is about to
         // swing (block window). Rising edge of the synced `swinging` flag = the mob spent its attack.
@@ -499,14 +498,14 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             if (shieldHoldTicks > 0) {
                 // Failsafe: never hold the shield against melee indefinitely. If we've been blocking
                 // for too long without landing a strike (a swing we couldn't detect, or a clump
-                // re-acquiring faster than we can exploit), bail out — drop the shield, retreat to
+                // re-acquiring faster than we can exploit), bail out 鈥?drop the shield, retreat to
                 // reset, and re-engage. Without this the bot pins the shield up against a clump until
                 // it breaks. Projectile/ranged holds don't count toward the streak, only melee.
                 if (meleeHoldThisTick) {
                     meleeShieldStreak++;
                     if (meleeShieldStreak > Baritone.settings().combatMeleeShieldMaxHold.value) {
                         lowerShield();
-                        logDirect("Pinned too long — retreating to reset.");
+                        logDirect("Pinned too long 鈥?retreating to reset.");
                         enterRetreat();
                         retreatPinned = true; // re-engage on space-created, not HP recovery
                         return cmd();
@@ -530,7 +529,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
                 return new PathingCommand(null, PathingCommandType.REQUEST_PAUSE);
             }
             // Not holding this tick: if the melee rhythm opened a strike window (mob on cooldown),
-            // reset the streak so a later hold starts fresh — we successfully exploited the window.
+            // reset the streak so a later hold starts fresh 鈥?we successfully exploited the window.
             if (!meleeHoldThisTick) {
                 meleeShieldStreak = 0;
             }
@@ -575,7 +574,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         if (moveGoal != null) {
             return new PathingCommand(moveGoal, PathingCommandType.REVALIDATE_GOAL_AND_PATH);
         }
-        // no movement desired (acquiring / striking / holding) — stand still
+        // no movement desired (acquiring / striking / holding) 鈥?stand still
         return new PathingCommand(null, PathingCommandType.REQUEST_PAUSE);
     }
 
@@ -583,7 +582,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
 
     private void doAcquire() {
         // Auto-defend bypasses pickTarget(): it dereferences `filter` (null in auto-defend).
-        // (Historically Nearest's predicate was Monster-only, diverging from isHostile — both
+        // (Historically Nearest's predicate was Monster-only, diverging from isHostile 鈥?both
         // now delegate to CombatTags.isHostile, so they agree; nearestHostile is still used
         // directly here to apply the pursuit leash.)
         LivingEntity found = (mode == Mode.AUTODEFEND)
@@ -591,7 +590,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
                 : pickTarget();
         if (found == null) {
             if (mode == Mode.AUTODEFEND) {
-                // No threat — the threatRemains() check in onTick should have caught this; yield.
+                // No threat 鈥?the threatRemains() check in onTick should have caught this; yield.
                 return;
             }
             enterSearch();
@@ -608,7 +607,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
 
     /** Wander + re-scan. Transitions to APPROACH on target found, gives up on timeout. */
     private void doSearch() {
-        // Auto-defend never searches — the onTick threatRemains() check yields when no hostile is
+        // Auto-defend never searches 鈥?the onTick threatRemains() check yields when no hostile is
         // left. If we ever land here, do nothing this tick and let the yield fire next tick.
         if (mode == Mode.AUTODEFEND) {
             return;
@@ -620,14 +619,14 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             lastGoalPos = null;
             equipBestWeapon();
             applyReachBuff();
-            logDirect("Spotted " + filter.describe() + " — moving in.");
+            logDirect("Spotted " + filter.describe() + " 鈥?moving in.");
             setState(State.APPROACH);
             return;
         }
 
         int searchTimeout = Baritone.settings().combatSearchTimeoutSeconds.value;
         if (searchStartTick >= 0 && (tickCount - searchStartTick) > searchTimeout * 20L) {
-            logDirect("Couldn't find any " + filter.describe() + " nearby — giving up the hunt.");
+            logDirect("Couldn't find any " + filter.describe() + " nearby 鈥?giving up the hunt.");
             stop();
             return;
         }
@@ -670,14 +669,14 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
 
         // ranged option: if we can bow and the target is out of melee reach, shoot instead of close.
         // Bows outrange melee mobs, so against a skeleton this lets us trade favorably from distance.
-        // Only bow when we have line of sight — otherwise the bot drew and fired into walls/terrain
+        // Only bow when we have line of sight 鈥?otherwise the bot drew and fired into walls/terrain
         // when the mob ducked behind a block, wasting arrows on a shot that could never connect.
         if (shouldUseBow(dist) && player.hasLineOfSight(target)) {
             equipBow();
             setState(State.STRIKE);
             return;
         }
-        // otherwise fight melee — if we were holding a bow, swap back to a melee weapon
+        // otherwise fight melee 鈥?if we were holding a bow, swap back to a melee weapon
         if (weaponType == WeaponType.BOW) {
             stopBowDraw();
             equipBestWeapon();
@@ -690,8 +689,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         }
 
         // vs a clump of ranged attackers, closing in a straight GoalNear line walks into a wall of
-        // arrows. The shield reflex no longer turtles on every draw (it can't block 2+ shooters —
-        // see shieldDecision), so while closing we strafe-and-advance: strafe() faces the target and
+        // arrows. The shield reflex no longer turtles on every draw (it can't block 2+ shooters 鈥?        // see shieldDecision), so while closing we strafe-and-advance: strafe() faces the target and
         // picks a tangential dodge direction (flipping when a shooter re-acquires us), and we also
         // drive MOVE_FORWARD so we still close the gap. Net movement is diagonal toward the mob,
         // dodging leading-aimed arrows instead of eating them. An arrow that still gets through is
@@ -705,7 +703,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             return;
         }
 
-        // only re-issue the goal when the mob moved significantly — otherwise we reset Baritone's
+        // only re-issue the goal when the mob moved significantly 鈥?otherwise we reset Baritone's
         // path every tick and it never takes a step
         BlockPos mobPos = target.blockPosition();
         if (lastGoalPos == null || mobPos.distSqr(lastGoalPos) > 4) {
@@ -737,11 +735,11 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         } else {
             // Re-equip our weapon every time we enter a strike. While APPROACHing, Baritone's
             // autotool (InventoryBehavior) selects the best pickaxe/shovel to dig through an
-            // obstructing block in the path — desired, so the bot actually clears the path. But
+            // obstructing block in the path 鈥?desired, so the bot actually clears the path. But
             // nothing put the sword back, so the first swing after reaching the mob bonked it with
             // a shovel ("doesn't switch back to sword"). equipBestWeapon re-selects the sword/mace;
             // it's a no-op setSelectedSlot when we already hold it, so calling it each STRIKE tick
-            // is cheap and safe. STRIKE is transient (one attack → RECOVER), so this runs ~once per
+            // is cheap and safe. STRIKE is transient (one attack 鈫?RECOVER), so this runs ~once per
             // swing, not every tick of the fight.
             equipBestWeapon();
         }
@@ -770,22 +768,22 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         if (Baritone.settings().combatHumanizeAim.value && player.getAttackStrengthScale(0.5f) < 0.9f) {
             return;
         }
-        // the cheat core: direct attack call (swings main hand internally) — a moving attacker
-        ctx.playerController().attack(player, target);
+        // the cheat core: direct attack call (swings main hand internally) 鈥?a moving attacker
+        ctx.minecraft().gameMode.attack(player, target);
         cooldown = (int) Math.max(4, player.getCurrentItemAttackStrengthDelay() / 2);
-        meleeShieldStreak = 0; // we exploited a cooldown window — reset the hold-too-long failsafe
+        meleeShieldStreak = 0; // we exploited a cooldown window 鈥?reset the hold-too-long failsafe
         setState(State.RECOVER);
     }
 
     /**
      * Draw and release a bow: hold right-click (via processRightClick on the bow's hand) to charge,
      * then stopUsingItem to fire. Arrows must be in the inventory; if not, falls back to melee.
-     * Runtime-untested against a live server — the draw/release packet timing is the risk.
+     * Runtime-untested against a live server 鈥?the draw/release packet timing is the risk.
      */
     private void doBowStrike(Player player, double dist) {
         aim(target, true); // lead the target so arrows hit moving mobs
         if (!hasArrows(player)) {
-            // out of ammo — swap to melee and close
+            // out of ammo 鈥?swap to melee and close
             stopBowDraw();
             equipBestWeapon();
             setState(State.APPROACH);
@@ -802,7 +800,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         }
         if (bowDrawTicks == 0) {
             // begin drawing this tick (bow is already selected in the main hand). processRightClick
-            // starts the use but doesn't sustain it — hold the real use key down so vanilla keeps
+            // starts the use but doesn't sustain it 鈥?hold the real use key down so vanilla keeps
             // drawing across ticks, otherwise the bow releases at tick 0 and never charges.
             // Drop any active shield first: a shield and a bow both use the use key, and starting a
             // draw while blocking would leave the block half-up and the draw cancelled.
@@ -823,14 +821,14 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             return;
         }
         if (bowDrawTicks >= Baritone.settings().combatBowDrawTicks.value) {
-            // Crossbows fire only when fully charged (25 ticks, less with Quick Charge) — releasing
+            // Crossbows fire only when fully charged (25 ticks, less with Quick Charge) 鈥?releasing
             // early just cancels the charge and wastes the draw. So for crossbows the setting's tick
             // count is a lower bound; hold until the item reports itself charged.
             ItemStack held = player.getMainHandItem();
             if (held.getItem() instanceof CrossbowItem && !CrossbowItem.isCharged(held)) {
-                return; // keep drawing — checked again next tick
+                return; // keep drawing 鈥?checked again next tick
             }
-            // release to fire — releaseUse sends RELEASE_USE_ITEM (fires the arrow with the accumulated
+            // release to fire 鈥?releaseUse sends RELEASE_USE_ITEM (fires the arrow with the accumulated
             // charge) and clears the force-hold. This is the shot completing, not a cancel.
             releaseUse();
             bowDrawTicks = 0;
@@ -841,7 +839,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
 
     /**
      * Mace / spear: damage scales with the player's velocity, so the strike is timed to coincide
-     * with movement — the mace smash-attacks on a fall (jump to gain fallDistance), and a spear
+     * with movement 鈥?the mace smash-attacks on a fall (jump to gain fallDistance), and a spear
      * benefits from sprint momentum. While not yet moving fast enough, build velocity; once fast,
      * strike for the bonus. Falls back to a plain melee swing if velocity strikes are disabled.
      */
@@ -872,13 +870,13 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             }
             return; // strike next tick once we're moving fast
         }
-        // moving fast — strike now and release the velocity-building inputs
+        // moving fast 鈥?strike now and release the velocity-building inputs
         baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, false);
         baritone.getInputOverrideHandler().setInputForceState(Input.SPRINT, false);
         baritone.getInputOverrideHandler().setInputForceState(Input.MOVE_FORWARD, false);
-        ctx.playerController().attack(player, target);
+        ctx.minecraft().gameMode.attack(player, target);
         cooldown = (int) Math.max(4, player.getCurrentItemAttackStrengthDelay() / 2);
-        meleeShieldStreak = 0; // we exploited a cooldown window — reset the hold-too-long failsafe
+        meleeShieldStreak = 0; // we exploited a cooldown window 鈥?reset the hold-too-long failsafe
         setState(State.RECOVER);
     }
 
@@ -919,7 +917,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
 
         // melee hit-and-run: while our swing recovers, hold at the edge of reach (~3.5) so the
         // mob whiffs; only retreat if it's inside that range, otherwise hold and let STRIKE close
-        // in. kiteRange < engageRange, so we stay able to hit — no more backing out of reach.
+        // in. kiteRange < engageRange, so we stay able to hit 鈥?no more backing out of reach.
         if (cooldown > 0 && dist < tactic.kiteRange()) {
             backOff(tactic.kiteRange());
             return;
@@ -936,7 +934,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         Settings s = Baritone.settings();
         // When to re-engage depends on WHY we retreated:
         //  - HP retreat (hurt): re-engage once health recovers (kiting/shield handle the rest).
-        //  - Pinned failsafe (held the shield too long): re-engage once we've created space — i.e.
+        //  - Pinned failsafe (held the shield too long): re-engage once we've created space 鈥?i.e.
         //    no melee mob remains inside its attack reach. If the clump pursues tightly we keep
         //    fleeing (better than re-pinning immediately); once we break reach, we re-engage and
         //    the selective-block cycle resumes. HP must also be non-critical.
@@ -945,15 +943,15 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         if (retreatPinned) {
             if (hasSpace && player.getHealth() >= s.combatRetreatHealth.value) {
                 retreatPinned = false;
-                logDirect("Reset — re-engaging.");
+                logDirect("Reset 鈥?re-engaging.");
                 setState(State.ACQUIRE);
                 return;
             }
         } else if (hpOk) {
-            // Re-engage once healthy — even when still outnumbered. The count-based retreat in
+            // Re-engage once healthy 鈥?even when still outnumbered. The count-based retreat in
             // onTick only triggers when hurt, so a recovered bot re-joins the fight and lets
             // kiting/shield handle the group, instead of fleeing a large pack forever.
-            logDirect("Healthy again — re-engaging.");
+            logDirect("Healthy again 鈥?re-engaging.");
             setState(State.ACQUIRE);
             return;
         }
@@ -964,13 +962,13 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         }
 
         // Disengage-first retreat. The old behavior turned and ran (GoalRunAway) the instant the
-        // HP/count trip fired — an instant about-face that reads as a bot and drops the player's
+        // HP/count trip fired 鈥?an instant about-face that reads as a bot and drops the player's
         // guard. A human backs off while still watching the threat and only turns to flee when
         // staying facing-forward is too dangerous. So: prefer to BACKPEDAL (face the threat with an
         // eased camera, walk backward, let the shield reflex above block imminent hits) and only
         // escalate to a full turn-and-run when one of these holds:
         //   - critical: HP is below the retreat floor (we can't afford to keep eating hits)
-        //   - tooClose: the mob is inside ~2 blocks (backpedal is slower than the mob's walk → no gap)
+        //   - tooClose: the mob is inside ~2 blocks (backpedal is slower than the mob's walk 鈫?no gap)
         //   - cornered: a solid block is at our back (backpedal feeds free hits into a wall)
         double dist = flee.distanceTo(player);
         boolean critical = player.getHealth() < s.combatRetreatHealth.value;
@@ -980,16 +978,15 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             // ESCALATE: turn and run. Pathing (GoalRunAway) drives the about-face; when humanizeCamera
             // is on and pathing resolves client-visible, that turn eases instead of snapping. The
             // shield reflex above still runs during RETREAT (it's before the state switch) and faces
-            // the nearest hostile while target is null — so during the flee we only block what's
+            // the nearest hostile while target is null 鈥?so during the flee we only block what's
             // actually about to land, not turtle forever. Re-engage checks above fire each tick.
             moveGoal = new GoalRunAway(12, flee.blockPosition());
             return;
         }
-        // DISENGAGE: backpedal. Face the threat (aim goes through the humanizeCamera easing layer —
-        // combat opts into ease — so the threat-tracking turn eases instead of one-tick snapping).
+        // DISENGAGE: backpedal. Face the threat (aim goes through the humanizeCamera easing layer 鈥?        // combat opts into ease 鈥?so the threat-tracking turn eases instead of one-tick snapping).
         // MOVE_BACK walks us backward; no pathing goal so REQUEST_PAUSE holds pathing still while the
         // forced key moves us. On ticks where the shield reflex raises a block (it returns before
-        // this method runs), the backpedal briefly pauses to plant-and-block — human-like, and the
+        // this method runs), the backpedal briefly pauses to plant-and-block 鈥?human-like, and the
         // block window is short by design (melee rhythm / projectile-impact gated).
         aim(flee);
         baritone.getInputOverrideHandler().setInputForceState(Input.MOVE_BACK, true);
@@ -998,15 +995,14 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
 
     /**
      * Is there a solid block at the player's back (the side away from the threat), so backpedaling
-     * can't open space? When true the retreat escalates from a backpedal to a turn-and-run flee —
-     * backing into a wall just pins the player for free hits. Samples ~1.5 blocks behind the player
+     * can't open space? When true the retreat escalates from a backpedal to a turn-and-run flee 鈥?     * backing into a wall just pins the player for free hits. Samples ~1.5 blocks behind the player
      * at both feet and head height (either blocked = cornered).
      */
     private boolean retreatBlocked(Player player, LivingEntity flee) {
         Vec3 away = new Vec3(player.getX() - flee.getX(), 0, player.getZ() - flee.getZ());
         double len = away.length();
         if (len < 1e-3) {
-            return false; // threat is on top of us — not a "back to a wall" situation
+            return false; // threat is on top of us 鈥?not a "back to a wall" situation
         }
         away = away.scale(1.5 / len);
         Vec3 base = player.position().add(away);
@@ -1020,20 +1016,20 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         return !ctx.world().getBlockState(pos).getCollisionShape(ctx.world(), pos).isEmpty();
     }
 
-    /** Target died / despawned / walked out of range — loot the kill, re-acquire, or search. */
+    /** Target died / despawned / walked out of range 鈥?loot the kill, re-acquire, or search. */
     private void onTargetLost() {
         boolean killed = target != null && !target.isAlive();
         if (killed) {
             logDirect("Target down.");
         }
-        // if we were mid-bow-draw, release the use key now — otherwise it stays held into the next
+        // if we were mid-bow-draw, release the use key now 鈥?otherwise it stays held into the next
         // state and triggers an unwanted item-use (eating food, raising a shield) on the wrong slot
         stopBowDraw();
         target = null;
         lastGoalPos = null;
         // Post-kill loot sweep (manual hunts only). Auto-defend never loots: it's a temporary
         // process, so ceding control back to the frozen task the moment the threat dies is the
-        // whole point — walking over drops would extend the freeze for no survival benefit.
+        // whole point 鈥?walking over drops would extend the freeze for no survival benefit.
         if (killed
                 && mode == Mode.MANUAL
                 && Baritone.settings().combatCollectLoot.value
@@ -1050,7 +1046,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
      * Walk over the dropped loot from the kill (nearest first) before re-acquiring the next
      * target. Exits to ACQUIRE when the loot is collected, gone, on fire/in lava, or the
      * {@code combatLootTimeoutSeconds} deadline passes. A fresh threat appearing mid-loot
-     * cancels the sweep immediately — the defensive reflex in onTick has already re-targeted
+     * cancels the sweep immediately 鈥?the defensive reflex in onTick has already re-targeted
      * it, so we just re-engage.
      */
     private void doLoot() {
@@ -1103,12 +1099,12 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
 
     /**
      * Aim at an entity's eyes. When {@code lead} is true (bow shots), predict where the target will
-     * be when the arrow arrives and aim there instead of its current position — a moving mob walked
+     * be when the arrow arrives and aim there instead of its current position 鈥?a moving mob walked
      * out of the arrow's path, so a snapshot aim whiffed. The lead models the arrow's flight: travel
      * time from distance / arrow speed (~2.8 b/tick average over a full-draw shot, which starts at
      * ~3.0 and decays with 0.99 drag), the target's per-tick velocity over that time, and the arrow's
-     * gravity drop (aim above the target by ~½·g·t² so the arc intersects it). This is the bow-side
-     * counterpart of {@link ProjectileThreat}'s step simulation — same physics, inverted: there we
+     * gravity drop (aim above the target by ~陆路g路t虏 so the arc intersects it). This is the bow-side
+     * counterpart of {@link ProjectileThreat}'s step simulation 鈥?same physics, inverted: there we
      * predict an incoming arrow's landing, here we solve for the launch angle that lands ours.
      */
     private void aim(LivingEntity e, boolean lead) {
@@ -1147,10 +1143,10 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         // blockInteract=true forces the rotation to actually apply (CLIENT-visible); re-issue every
         // tick (LookBehavior clears its target each POST). ease=true runs the turn through the
         // humanizeCamera easing layer so the bot eases onto the target instead of one-tick snapping
-        // — the "too quick turn like a real bot" fix. Melee attacks pass the entity by reference, so
+        // 鈥?the "too quick turn like a real bot" fix. Melee attacks pass the entity by reference, so
         // a briefly-lagging eased aim still connects; bow/ranged wait for the eased aim to converge
         // before releasing (the strike gate reads the actual player rotation).
-        baritone.getLookBehavior().updateTarget(rot, true, true);
+        baritone.getLookBehavior().updateTarget(rot, true);
     }
 
     /** Step away from the target to a point `distance` blocks beyond it. */
@@ -1164,7 +1160,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
 
     /**
      * Dodge a ranged attacker using its look direction (the F3+B entity-look line). When the mob's
-     * view vector lines up on the player — i.e. it's aiming a shot — strafe perpendicular so the
+     * view vector lines up on the player 鈥?i.e. it's aiming a shot 鈥?strafe perpendicular so the
      * arrow whiffs. This is key-based (MOVE_LEFT/RIGHT) rather than path-goal-based, so it is
      * responsive enough to actually dodge; the player keeps facing the mob (combat always aims at
      * it), so left/right strafes tangentially around it. Direction flips periodically and whenever
@@ -1176,7 +1172,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
 
         // does the mob's look vector line up on us? (aim cone test, flattened to the horizontal plane)
         boolean aimedAtUs = isAimingAtUs(target);
-        // Flip only on the transition into being aimed at — flipping every tick would cancel out and
+        // Flip only on the transition into being aimed at 鈥?flipping every tick would cancel out and
         // produce no real dodge. Otherwise flip periodically so we don't strafe predictably.
         if (aimedAtUs && !prevAimed) {
             strafeDir = -strafeDir;
@@ -1189,19 +1185,19 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         strafeTicks--;
 
         aim(target); // keep facing the mob while strafing tangentially
-        // MOVE_LEFT/RIGHT are relative to our facing, which is the mob — so this strafes around it
+        // MOVE_LEFT/RIGHT are relative to our facing, which is the mob 鈥?so this strafes around it
         baritone.getInputOverrideHandler().setInputForceState(
                 strafeDir >= 0 ? Input.MOVE_RIGHT : Input.MOVE_LEFT, true);
         baritone.getInputOverrideHandler().setInputForceState(
                 strafeDir >= 0 ? Input.MOVE_LEFT : Input.MOVE_RIGHT, false);
-        // don't let pathing fight the strafe — hold still and let the key move us
+        // don't let pathing fight the strafe 鈥?hold still and let the key move us
         moveGoal = null;
     }
 
     /**
      * Is a ranged mob currently aiming at the player? Compares the mob's look direction to the
      * bearing from mob to player, within {@code combatDodgeAngle} degrees (horizontal plane). This
-     * is the "F3+B entity look line pointing at us" signal — a skeleton drawing its bow on us.
+     * is the "F3+B entity look line pointing at us" signal 鈥?a skeleton drawing its bow on us.
      */
     private boolean isAimingAtUs(LivingEntity mob) {
         Player player = ctx.player();
@@ -1247,7 +1243,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
      *
      * <p>Delegates to {@link CombatTags#isHostile}: {@code Monster || Slime || Phantom} fast
      * path, then the {@code baritone:hostiles} entity-type tag (shipped in this jar; covers
-     * vanilla hostiles the class check misses — shulker, hoglin, ghast, zoglin — and is
+     * vanilla hostiles the class check misses 鈥?shulker, hoglin, ghast, zoglin 鈥?and is
      * extendable by server datapacks for modded mobs), then optional {@code c:hostiles}.
      */
     private static boolean isHostile(Entity e) {
@@ -1284,9 +1280,8 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
      * Count ranged hostiles (skeletons, pillagers, witches, blazes) within {@code range}. A clump of
      * these is the case where the shield reflex can't keep up: you can't block 2+ shooters at once
      * (a shield covers one hemisphere), and staggered fire means one is always in its pre-release
-     * draw, so pre-blocking every draw pins the bot forever. When this returns ≥
-     * {@link #RANGED_CLUMP_THRESHOLD}, {@code shieldDecision} skips the ranged-draw pre-block and the
-     * bot strafes to dodge instead (blocking only an arrow that's actually homing — the projectile
+     * draw, so pre-blocking every draw pins the bot forever. When this returns 鈮?     * {@link #RANGED_CLUMP_THRESHOLD}, {@code shieldDecision} skips the ranged-draw pre-block and the
+     * bot strafes to dodge instead (blocking only an arrow that's actually homing 鈥?the projectile
      * impact layer). Classifies via {@link MobTactic#forEntity} so pillagers (crossbow) are counted.
      */
     private int countRangedAttackers(double range) {
@@ -1340,10 +1335,10 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
     /**
      * Select the best melee weapon in the hotbar and record its {@link WeaponType}. Prefers a
      * velocity-scaled weapon (mace/spear) when {@code combatVelocityStrikes} is on, since those hit
-     * far harder than their base damage suggests; otherwise prefers a sword — an axe may list higher
+     * far harder than their base damage suggests; otherwise prefers a sword 鈥?an axe may list higher
      * raw attack damage but swords swing faster and we never want a shovel/pickaxe in a fight. Tools
      * (pickaxe/shovel/hoe/shears) are skipped entirely so a high-modifier shovel never wins; an axe
-     * is the only fallback when no sword or velocity weapon is present. Never selects a bow — bows
+     * is the only fallback when no sword or velocity weapon is present. Never selects a bow 鈥?bows
      * are equipped explicitly via {@link #equipBow()}.
      *
      * <p>26.1 has no {@code SwordItem}/{@code PickaxeItem} classes (swords and pickaxes are
@@ -1384,18 +1379,18 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             }
         }
         if (best >= 0) {
-            player.getInventory().selected = best;
+            player.getInventory().setSelectedSlot(best);
             weaponType = bestType;
         }
     }
 
     /** NeoForge convention tag for mining tools (pickaxes, and modded drills etc.). */
     private static final TagKey<Item> C_MINING_TOOLS = TagKey.create(
-            Registries.ITEM, ResourceLocation.fromNamespaceAndPath("c", "tools/mining_tool"));
+            Registries.ITEM, Identifier.fromNamespaceAndPath("c", "tools/mining_tool"));
 
     /** NeoForge convention tag for shears. */
     private static final TagKey<Item> C_SHEARS = TagKey.create(
-            Registries.ITEM, ResourceLocation.fromNamespaceAndPath("c", "tools/shear"));
+            Registries.ITEM, Identifier.fromNamespaceAndPath("c", "tools/shear"));
 
     /**
      * Is this stack a sword? Tag-first ({@code minecraft:swords} covers modded swords that tag
@@ -1406,7 +1401,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         if (stack.is(ItemTags.SWORDS)) {
             return true;
         }
-        ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        Identifier key = BuiltInRegistries.ITEM.getKey(stack.getItem());
         return key != null && key.getPath().endsWith("_sword");
     }
 
@@ -1414,14 +1409,14 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
      * Tools we never want to swing in combat (mining/harvesting tools). Tag-first: the vanilla
      * tool tags and the {@code c:} convention tags catch multi-tools like paxels (tagged as both
      * pickaxe and shovel) and modded drills, where an id-suffix check sees nothing. Axes are
-     * deliberately NOT excluded — they are legitimate weapons.
+     * deliberately NOT excluded 鈥?they are legitimate weapons.
      */
     private static boolean isUnwantedTool(ItemStack stack) {
         if (stack.is(ItemTags.PICKAXES) || stack.is(ItemTags.SHOVELS) || stack.is(ItemTags.HOES)
                 || stack.is(C_MINING_TOOLS) || stack.is(C_SHEARS)) {
             return true;
         }
-        ResourceLocation key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        Identifier key = BuiltInRegistries.ITEM.getKey(stack.getItem());
         if (key == null) return false;
         String p = key.getPath();
         // fallback for untagged mods; check _pickaxe before _axe (a pickaxe path ends in "axe" too)
@@ -1447,20 +1442,20 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
      * Remember the hotbar slot the player was holding when combat began, so we can put it back on
      * yield/cleanup. Without this, after a hunt (or an auto-defend burst that froze a MineProcess)
      * the bot would resume mining with a sword still equipped instead of its pickaxe. Only records
-     * the first slot across a combat engagement — re-arming mid-fight must not overwrite it.
+     * the first slot across a combat engagement 鈥?re-arming mid-fight must not overwrite it.
      */
     private void recordPriorWeaponSlot() {
         Player player = ctx.player();
         if (player == null) return;
         if (priorWeaponSlot < 0) {
-            priorWeaponSlot = player.getInventory().selected;
+            priorWeaponSlot = player.getInventory().getSelectedSlot();
         }
     }
 
     /** Restore the hotbar slot recorded by {@link #recordPriorWeaponSlot}, then clear it. */
     private void restorePriorWeaponSlot() {
         if (priorWeaponSlot >= 0 && ctx.player() != null) {
-            ctx.player().getInventory().selected = priorWeaponSlot;
+            ctx.player().getInventory().setSelectedSlot(priorWeaponSlot);
         }
         priorWeaponSlot = -1;
     }
@@ -1489,7 +1484,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         if (player == null) return;
         int slot = findBowSlot(player);
         if (slot < 0) return;
-        player.getInventory().selected = slot;
+        player.getInventory().setSelectedSlot(slot);
         weaponType = WeaponType.BOW;
     }
 
@@ -1525,20 +1520,20 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
      * How many ticks to hold the shield right now (0 = don't block). Combines three signals so the
      * block is up *before* the hit registers, not after:
      * <ul>
-     *   <li><b>Ranged draw</b>: a hostile is drawing a bow/crossbow aimed at us — pre-raise near the
+     *   <li><b>Ranged draw</b>: a hostile is drawing a bow/crossbow aimed at us 鈥?pre-raise near the
      *       end of its draw so the block is up before it releases. This is the primary anti-skeleton
      *       layer; by the time the arrow exists, we're already blocking.</li>
      *   <li><b>Projectile</b>: an arrow/fireball's simulated path enters our hitbox within
-     *       {@code combatShieldLeadTicks} — raise now and hold past impact. The step simulation
+     *       {@code combatShieldLeadTicks} 鈥?raise now and hold past impact. The step simulation
      *       accounts for arc + real hitbox, so this catches arrows the old straight-line model missed.</li>
      *   <li><b>Melee rhythm</b>: against a melee mob inside its attack reach (we can't kite), raise
-     *       the shield just before its predicted next swing and — crucially — hold 0 while it's on
+     *       the shield just before its predicted next swing and 鈥?crucially 鈥?hold 0 while it's on
      *       its attack cooldown, so the shield drops and we strike during the window.</li>
      * </ul>
      * Reactive melee blocking is impossible client-side (a mob's swing and its damage land on the
      * same server tick), so melee defense is <b>predictive</b>: we track each mob's swing rhythm and
      * block the imminent hit, then exploit the cooldown. Holding the shield against a clump is a
-     * trap (suppresses our offense, drains the shield) — so the hold is selective and bounded by the
+     * trap (suppresses our offense, drains the shield) 鈥?so the hold is selective and bounded by the
      * hold-too-long failsafe (retreat + re-engage). Kite-able melee fights (outside the mob's reach)
      * are not shielded at all; we kite and strike. Ranged is where continuous shielding pays off.
      */
@@ -1547,13 +1542,13 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         shieldAimPoint = null;
         meleeHoldThisTick = false; // set true below only if the melee rhythm is the winning signal
         // ---- ranged draw: pre-raise before a skeleton/pillager releases ----
-        // ONLY when we face a single ranged attacker (or none). Against a clump (≥ RANGED_CLUMP_THRESHOLD
+        // ONLY when we face a single ranged attacker (or none). Against a clump (鈮?RANGED_CLUMP_THRESHOLD
         // shooters) pre-blocking is a trap: a shield covers one hemisphere so we can't block 2+ mobs at
-        // once, and staggered fire means one is always in its pre-release draw — pre-blocking every draw
+        // once, and staggered fire means one is always in its pre-release draw 鈥?pre-blocking every draw
         // re-arms shieldHoldTicks every tick and the reflex pins the bot forever (the "stands still,
         // shield up, never engages" bug vs 5+ skeletons). Instead, vs a clump we skip the draw pre-block
         // entirely and rely on strafe-dodge (the state machine now runs) + the projectile-impact layer
-        // below, which raises the shield only for an arrow actually predicted to hit — "block when the
+        // below, which raises the shield only for an arrow actually predicted to hit 鈥?"block when the
         // arrow is homing," not when one of many mobs is merely drawing.
         if (countRangedAttackers(REACTION_RANGE) < RANGED_CLUMP_THRESHOLD) {
             // rangedDrawHold sets shieldAimPoint to the drawing mob it pre-blocks for.
@@ -1567,7 +1562,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         if (pt != null && pt.ticksToImpact <= Baritone.settings().combatShieldLeadTicks.value) {
             // raise now (lead) and hold until just after the predicted impact tick
             hold = Math.max(hold, pt.ticksToImpact + PROJECTILE_POSTHIT_HOLD);
-            // a live inbound projectile is the most imminent threat — face IT (not the drawing mob)
+            // a live inbound projectile is the most imminent threat 鈥?face IT (not the drawing mob)
             // so the shield covers the arrow's approach. This is the omnidirectional rule from the
             // threat model: block toward the threat, wherever it comes from.
             shieldAimPoint = pt.projectile.position();
@@ -1575,8 +1570,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         // ---- melee rhythm: selective block, not a held turtle ----
         // Replaces the old low-HP turtle (which held the shield up against any melee threat and so
         // pinned the bot against a clump, suppressing its own offense). Now: raise the shield just
-        // before a melee mob's predicted next swing (block the imminent hit), and — crucially —
-        // return 0 while that mob is on its attack cooldown, so the shield drops and the state
+        // before a melee mob's predicted next swing (block the imminent hit), and 鈥?crucially 鈥?        // return 0 while that mob is on its attack cooldown, so the shield drops and the state
         // machine can strike during the window. Only considers mobs inside their attack reach (we
         // can't kite); kite-able fights are untouched. See meleeRhythmHold for the timing.
         int meleeHold = meleeRhythmHold(player);
@@ -1589,11 +1583,11 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
     }
 
     /**
-     * Update per-mob melee swing tracking. A rising edge of the synced {@code swinging} flag (false→true)
-     * means the mob just spent its attack — {@code MeleeAttackGoal} calls {@code swing()} and
+     * Update per-mob melee swing tracking. A rising edge of the synced {@code swinging} flag (false鈫抰rue)
+     * means the mob just spent its attack 鈥?{@code MeleeAttackGoal} calls {@code swing()} and
      * {@code doHurtTarget()} on the same server tick, and the swing is broadcast to the client. We
      * timestamp it and, once we've seen two swings, measure the mob's real attack interval (which
-     * varies by attack-speed attribute and difficulty — the {@link #MELEE_BASELINE_INTERVAL} is only
+     * varies by attack-speed attribute and difficulty 鈥?the {@link #MELEE_BASELINE_INTERVAL} is only
      * a fallback until measured). Self-correcting: every detected swing re-anchors the prediction.
      */
     private void updateMeleeRhythm(Player player) {
@@ -1612,7 +1606,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
                 Long last = meleeLastSwing.get(id);
                 if (last != null) {
                     long delta = now - last;
-                    // sane cooldown window — discard absurd deltas (a mob that stopped engaging then
+                    // sane cooldown window 鈥?discard absurd deltas (a mob that stopped engaging then
                     // resumed much later shouldn't poison the measured interval)
                     if (delta >= 5 && delta <= 200) {
                         meleeInterval.put(id, delta);
@@ -1631,11 +1625,11 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
     }
 
     /**
-     * How many ticks to hold the shield against an imminent melee swing (0 = don't block — strike
+     * How many ticks to hold the shield against an imminent melee swing (0 = don't block 鈥?strike
      * window). A mob inside {@code MELEE_BLOCK_RANGE} (we can't kite outside its reach) whose cooldown
      * is about to expire gets its swing pre-blocked; a mob still on cooldown returns 0 so the shield
      * drops and we strike. The first swing from an unseen mob is not pre-blocked (it's unblockable
-     * anyway — the mob swings and damages on the same tick) — we take it, record the swing, then the
+     * anyway 鈥?the mob swings and damages on the same tick) 鈥?we take it, record the swing, then the
      * rhythm engages for subsequent swings.
      *
      * <p>Sets {@link #meleeHoldThisTick} so the reflex can count melee holds toward the
@@ -1650,25 +1644,25 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         for (Entity e : ctx.entitiesStream().toList()) {
             if (!(e instanceof LivingEntity) || !e.isAlive() || e == player) continue;
             if (!isHostile(e)) continue;
-            if (e.distanceToSqr(player) > rs) continue;       // outside the mob's reach — kite, don't block
+            if (e.distanceToSqr(player) > rs) continue;       // outside the mob's reach 鈥?kite, don't block
             LivingEntity mob = (LivingEntity) e;
             Long last = meleeLastSwing.get(mob.getUUID());
-            if (last == null) continue;                        // never seen it swing — can't predict yet
+            if (last == null) continue;                        // never seen it swing 鈥?can't predict yet
             long interval = meleeInterval.getOrDefault(mob.getUUID(), (long) MELEE_BASELINE_INTERVAL);
             long nextSwing = last + interval;
             long untilSwing = nextSwing - now;
             // stale: if it's been far longer than the interval since the last swing, the mob may have
-            // swung undetected (lost LOS, despawned briefly) — don't trust the prediction, hold only
+            // swung undetected (lost LOS, despawned briefly) 鈥?don't trust the prediction, hold only
             // briefly so we don't pin the shield on a bad reading.
             int hold;
             if (now - last > interval * 2) {
                 hold = MELEE_POSTHIT_HOLD;
             } else if (untilSwing <= MELEE_BLOCK_LEAD) {
-                // swing imminent (cooldown expired or about to) — raise and hold past the predicted
+                // swing imminent (cooldown expired or about to) 鈥?raise and hold past the predicted
                 // swing tick so the block is up when it lands.
                 hold = (int) Math.max(MELEE_POSTHIT_HOLD, untilSwing + MELEE_POSTHIT_HOLD + 1);
             } else {
-                // mob on cooldown — this is the strike window: don't block (return 0 for this mob)
+                // mob on cooldown 鈥?this is the strike window: don't block (return 0 for this mob)
                 continue;
             }
             if (hold > bestHold) {
@@ -1678,7 +1672,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         }
         if (bestHold > 0 && bestMob != null && shieldAimPoint == null) {
             // face the mob about to swing (omnidirectional: the shield covers the front hemisphere).
-            // Only set if no projectile/ranged threat already claimed the aim point — those outrank
+            // Only set if no projectile/ranged threat already claimed the aim point 鈥?those outrank
             // melee for facing (a flying arrow is the more immediate hit).
             shieldAimPoint = bestMob.getEyePosition();
         }
@@ -1688,18 +1682,18 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
     /**
      * Detect ranged mobs drawing a bow/crossbow aimed at the player, and pre-raise the shield near
      * the end of their draw. {@code LivingEntity.isUsingItem()} is EntityData-synced (client-visible),
-     * and {@code getUseItem()} exposes the item being drawn — so we can see a skeleton nocking its bow.
+     * and {@code getUseItem()} exposes the item being drawn 鈥?so we can see a skeleton nocking its bow.
      * We track each mob's draw start tick and only block once it has drawn long enough that release is
      * imminent (~12 of the ~20-tick draw), so we don't hold the shield for the entire draw (which
      * would suppress our own attacks). When the mob releases, the projectile layer takes over for the
-     * arrow's flight — a clean handoff from draw-detection to impact-detection.
+     * arrow's flight 鈥?a clean handoff from draw-detection to impact-detection.
      */
     private int rangedDrawHold(Player player) {
         int hold = 0;
         for (Entity e : ctx.entitiesStream().toList()) {
             if (!(e instanceof LivingEntity) || !e.isAlive() || e == player) continue;
             if (!isHostile(e)) continue;
-            if (e.distanceToSqr(player) > 900.0) continue; // 30 blocks — beyond this an arrow won't reach before we react
+            if (e.distanceToSqr(player) > 900.0) continue; // 30 blocks 鈥?beyond this an arrow won't reach before we react
             LivingEntity mob = (LivingEntity) e;
             UUID id = mob.getUUID();
             boolean drawing = false;
@@ -1721,9 +1715,9 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             long start = bowDrawStart.computeIfAbsent(id, k -> tickCount);
             long drawTicks = tickCount - start;
             if (drawTicks >= BOW_DRAW_PREBLOCK_AT) {
-                hold = Math.max(hold, BOW_DRAW_HOLD); // re-armed each tick → holds through release
+                hold = Math.max(hold, BOW_DRAW_HOLD); // re-armed each tick 鈫?holds through release
                 // face the drawing mob so the shield covers its incoming shot (it fires toward where
-                // it's looking — at us — so looking back at it puts our shield between us and the arrow)
+                // it's looking 鈥?at us 鈥?so looking back at it puts our shield between us and the arrow)
                 shieldAimPoint = mob.getEyePosition();
             }
         }
@@ -1737,7 +1731,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         if (hand == null) return; // no shield equipped anywhere
         stopBowDraw(); // can't draw a bow and block at once
         // Start the block if we aren't already blocking. processRightClick alone only begins the use;
-        // it doesn't sustain it — vanilla handleKeybinds sees the use key released next tick and calls
+        // it doesn't sustain it 鈥?vanilla handleKeybinds sees the use key released next tick and calls
         // stopUsingItem(), dropping the shield immediately. So we ALSO hold the real use key down via
         // setDown, which keeps the block up across ticks. Re-asserted every tick while shielding.
         if (!player.isBlocking()) {
@@ -1769,30 +1763,34 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
     // ----------------------------------------------------- use-item primitives
 
     /**
-     * Hold/release the item-use key for a sustained use (bow draw, shield block). Sets Baritone's
-     * force-use flag, which a mixin ({@code MixinMinecraft#baritone$suppressAutoRelease}) checks to
-     * suppress vanilla's per-tick auto-{@code releaseUsingItem} — the call that would otherwise
-     * cancel the draw/shield every tick because the real use key isn't held. The use itself is
-     * started with {@code processRightClick}; this just keeps it alive. Stopped via {@link #releaseUse}.
+     * 维持/释放"使用物品"状态（拉弓、举盾）。
+     * <p>
+     * 直接压住原版的使用键 {@code keyUse}，让 Minecraft 认为玩家真的按着右键，
+     * 这样原版就不会每 tick 自动 {@code releaseUsingItem} 把拉弓/格挡打断。
+     * 比额外写一个 mixin 简单，也不会影响别的地方。
      */
     private void holdUseKey(boolean down) {
-        baritone.getInputOverrideHandler().setForceUsingItem(down);
+        try {
+            var keyUse = ctx.minecraft().options.keyUse;
+            if (keyUse != null) {
+                keyUse.setDown(down);
+            }
+        } catch (Throwable ignored) {
+            // 键位状态异常不该让战斗崩掉
+        }
     }
 
     /**
-     * Release the in-use item the correct way: clears the force-hold, then calls
-     * {@code releaseUsingItem} which sends the {@code RELEASE_USE_ITEM} packet and
-     * {@code stopUsingItem}s. For a drawn bow this is what actually fires the arrow server-side
-     * (with the accumulated charge); for a shield it drops the block. {@code player.stopUsingItem()}
-     * alone does NOT send the release packet, desyncing the server and producing the "bow cancels
-     * instead of firing" symptom, so this is the only release path combat uses.
+     * 正确地释放正在使用的物品：先松开使用键，再走 {@code releaseUsingItem}。
+     * 后者会发出 RELEASE_USE_ITEM 包并 stopUsingItem；对拉满的弓来说这一下才是真正射箭。
+     * 只调 {@code player.stopUsingItem()} 不发包，会导致服务端不同步（"弓取消而不是射出"）。
      */
     private void releaseUse() {
         holdUseKey(false);
         try {
             Player player = ctx.player();
             if (player != null && player.isUsingItem()) {
-                ctx.playerController().releaseUsingItem(player);
+                ctx.minecraft().gameMode.releaseUsingItem(player);
             }
         } catch (Throwable ignored) {
             // never crash combat over a release packet
@@ -1802,7 +1800,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
     /**
      * Abort a bow draw in progress. releaseUse sends RELEASE_USE_ITEM so the server stays in sync;
      * a low-charge draw (the usual abort case) cancels without firing, while a near-full draw looses
-     * a stray arrow — harmless either way.
+     * a stray arrow 鈥?harmless either way.
      */
     private void stopBowDraw() {
         if (bowDrawTicks > 0) {
@@ -1839,7 +1837,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
 
     /**
      * On an integrated (single-player) server, the server-side Player is what validates attack
-     * range — so buffing only the client player wouldn't extend real hit distance. Apply the same
+     * range 鈥?so buffing only the client player wouldn't extend real hit distance. Apply the same
      * buff to the matching server player. No-op on dedicated servers (server == null).
      */
     private void applyServerReachBuff(double reach) {
@@ -1891,7 +1889,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
 
     private void enterRetreat() {
         if (state != State.RETREAT) {
-            logDirect("Backing off — too dangerous.");
+            logDirect("Backing off 鈥?too dangerous.");
             target = null; // don't snap back to the mob that almost killed us
             setState(State.RETREAT);
         }
