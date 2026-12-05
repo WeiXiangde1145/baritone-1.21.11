@@ -27,17 +27,14 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
       
-    - name: Build with Gradle
-      run: ./gradlew build -Pmod_version="$(git describe --always --tags --first-parent | cut -c2-)"
+    - name: Build with Gradle (fabric only)
+      run: |
+        VER=$(git describe --always --tags --first-parent 2>/dev/null | cut -c2-)
+        ./gradlew :fabric:build -Pavailable_loaders=fabric -Pmod_version="${VER:-1.21.11-custom}"
 
     - name: Archive Artifacts
       uses: actions/upload-artifact@v7
       with:
-        name: Artifacts
+        name: baritone-fabric-1.21.11
         path: dist/
-        
-    - name: Archive mapping.txt
-      uses: actions/upload-artifact@v7
-      with:
-        name: Mappings
-        path: mapping/
+        if-no-files-found: error

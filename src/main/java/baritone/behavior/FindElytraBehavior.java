@@ -24,9 +24,11 @@ import baritone.api.pathing.goals.GoalNear;
 import baritone.api.utils.Helper;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -70,6 +72,10 @@ public final class FindElytraBehavior extends Behavior implements Helper {
         if (!searching || !event.isPostPopulate()) {
             return;
         }
+        // 紫珀方块只出现在末地城，其它维度直接跳过，避免无谓开销
+        if (ctx.world().dimension() != Level.END) {
+            return;
+        }
         long key = (((long) event.getX()) << 32) ^ (event.getZ() & 0xFFFFFFFFL);
         if (!scannedChunks.add(key)) {
             return;
@@ -78,7 +84,7 @@ public final class FindElytraBehavior extends Behavior implements Helper {
         if (chunk == null) {
             return;
         }
-        BlockPos hit = scanChunkForPurpur(event.getX(), event.getZ());
+        BlockPos hit = scanChunkForPurpur(chunk, event.getX(), event.getZ());
         if (hit != null) {
             foundPos = hit;
             searching = false;
@@ -99,19 +105,29 @@ public final class FindElytraBehavior extends Behavior implements Helper {
         }
     }
 
-    private BlockPos scanChunkForPurpur(int chunkX, int chunkZ) {
+    /**
+     * 只在非空的 level chunk section 里找紫珀方块。整块扫描一个 chunk 是 16*16*384
+     * 约 9.8 万个方块，全在主线程，必然掉帧；跳过 hasOnlyAir() 的 section 后开销
+     * 通常只有原来的几个百分点。
+     */
+    private BlockPos scanChunkForPurpur(LevelChunk chunk, int chunkX, int chunkZ) {
+        LevelChunkSection[] sections = chunk.getSections();
+        int minSectionY = ctx.world().dimensionType().minY() >> 4;
         int baseX = chunkX << 4;
         int baseZ = chunkZ << 4;
-        int minY = ctx.world().dimensionType().minY();
-        int maxY = minY + ctx.world().dimensionType().height();
         BlockPos.MutableBlockPos mut = new BlockPos.MutableBlockPos();
-        for (int y = minY; y < maxY; y++) {
-            for (int dx = 0; dx < 16; dx++) {
-                for (int dz = 0; dz < 16; dz++) {
-                    mut.set(baseX + dx, y, baseZ + dz);
-                    BlockState state = ctx.world().getBlockState(mut);
-                    if (isPurpur(state)) {
-                        return mut.immutable();
+        for (int i = 0; i < sections.length; i++) {
+            LevelChunkSection section = sections[i];
+            if (section == null || section.hasOnlyAir()) {
+                continue;
+            }
+            int baseY = (minSectionY + i) << 4;
+            for (int y = 0; y < 16; y++) {
+                for (int x = 0; x < 16; x++) {
+                    for (int z = 0; z < 16; z++) {
+                        if (isPurpur(section.getBlockState(x, y, z))) {
+                            return mut.set(baseX + x, baseY + y, baseZ + z).immutable();
+                        }
                     }
                 }
             }

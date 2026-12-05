@@ -765,11 +765,11 @@ public final class ElytraBehavior implements Helper {
 
         final double elytraFireworkSpeed = Baritone.settings().elytraFireworkSpeed.value;
         // When conserving fireworks and descending with open space below, let a dive regain speed before spending a firework.
-        // Only deploy early if we are descending steeply into open air and have slowed to a near-stall, so a dive can carry us.
-        final boolean openBelow = this.clearView(ctx.playerHead(), ctx.playerHead().add(0, -25, 0), true);
-        final double diveThreshold = openBelow ? elytraFireworkSpeed * elytraFireworkSpeed * 0.25 : elytraFireworkSpeed * elytraFireworkSpeed;
+        // 必须真的在下落才让俯冲补速，否则高空平飞也会被压低阈值、白白省掉保命烟花。
+        final boolean descending = ctx.player().getDeltaMovement().y < 0;
+        final boolean openBelow = descending && this.clearView(ctx.playerHead(), ctx.playerHead().add(0, -25, 0), true);
         final double effectiveThreshold = Baritone.settings().elytraConserveFireworks.value && openBelow
-                ? diveThreshold
+                ? elytraFireworkSpeed * elytraFireworkSpeed * 0.25
                 : elytraFireworkSpeed * elytraFireworkSpeed;
 
         if (this.remainingFireworkTicks <= 0 && (forceUseFirework || (!isBoosted

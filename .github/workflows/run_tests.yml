@@ -21,6 +21,6 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
       
-    - name: Executing tests
-      run: ./gradlew test
+    - name: Executing tests (fabric only)
+      run: ./gradlew test -Pavailable_loaders=fabric
 
