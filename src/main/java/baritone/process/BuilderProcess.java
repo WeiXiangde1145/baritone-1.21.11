@@ -252,6 +252,13 @@ public final class BuilderProcess extends BaritoneProcessHelper implements IBuil
         return schematic != null;
     }
 
+    /**
+     * 供 HUD 显示当前区域任务（#sel 挖方块走的是 builder）的规模。
+     */
+    public ISchematic getSchematic() {
+        return schematic;
+    }
+
     public BlockState placeAt(int x, int y, int z, BlockState current) {
         if (!isActive()) {
             return null;

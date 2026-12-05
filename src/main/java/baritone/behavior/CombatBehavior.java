@@ -126,13 +126,14 @@ public final class CombatBehavior extends Behavior {
     // ───────────────────────── target selection ─────────────────────────
 
     /**
-     * Baritone 当前是否真有任务在跑（goto/mine/sel/follow/elytra/process 等）。
-     * 只有为 true 时才允许自动战斗，避免无任务时抢占玩家控制权。
+     * 只有 Baritone 真的在寻路/移动时才算"有任务"。
+     * <p>
+     * 之前用 mostRecentInControl().isActive()，结果 #sel 选个点、#goal 设个目标
+     * 就立刻被当成任务开始自动打怪；而实际上玩家还没开始干活。
+     * 现在只认 pathing 状态：真正在走/在挖方块时才允许接管战斗。
      */
     private boolean isTaskActive() {
-        return baritone.getPathingControlManager().mostRecentInControl()
-                .map(IBaritoneProcess::isActive)
-                .orElse(false);
+        return baritone.getPathingBehavior().isPathing();
     }
 
     /**
@@ -265,10 +266,10 @@ public final class CombatBehavior extends Behavior {
                     baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, true);
                 }
                 Minecraft mc = Minecraft.getInstance();
-                if (cooldownTicks <= 0) {
+                if (cooldownTicks <= 0 && isAimedAt(target)) {
                     mc.gameMode.attack(player, target);
                     cooldownTicks = 10;
-                } else {
+                } else if (cooldownTicks > 0) {
                     cooldownTicks--;
                 }
                 if (player.onGround()) {
@@ -360,48 +361,21 @@ public final class CombatBehavior extends Behavior {
         var player = ctx.player();
         double dist = target.distanceTo(player);
 
+        // 只负责转向和出手。移动完全交给 Baritone 的寻路：
+        // 之前这里强制 MOVE_FORWARD/LEFT/RIGHT/SPRINT，会和 PathingBehavior 抢输入，
+        // 导致路径走歪、原地卡住。现在不碰任何移动键。
         Rotation rot = RotationUtils.calcRotationFromVec3d(ctx.playerHead(), target.getBoundingBox().getCenter(), ctx.playerRotations());
         baritone.getLookBehavior().updateTarget(rot, true);
 
-        final double OPTIMAL = 2.2;
         final double REACH = 3.0;
-
-        if (dist > REACH) {
-            baritone.getInputOverrideHandler().setInputForceState(Input.MOVE_FORWARD, true);
-        } else if (dist < OPTIMAL - 0.3) {
-            baritone.getInputOverrideHandler().setInputForceState(Input.MOVE_BACK, true);
-        }
-
-        if (strafeTimer-- <= 0) {
-            strafeTimer = 20 + (int) (Math.random() * 20);
-            strafeDirection = !strafeDirection;
-        }
-        if (dist < REACH + 1.0) {
-            baritone.getInputOverrideHandler().setInputForceState(strafeDirection ? Input.MOVE_LEFT : Input.MOVE_RIGHT, true);
-        }
-        if (dist < REACH) {
-            baritone.getInputOverrideHandler().setInputForceState(Input.SPRINT, true);
-        }
-
         equipCombatWeapon(target.isBlocking());
 
-        if (cooldownTicks <= 0 && dist < REACH) {
+        if (cooldownTicks <= 0 && dist < REACH && isAimedAt(target)) {
             Minecraft mc = Minecraft.getInstance();
             mc.gameMode.attack(player, target);
             cooldownTicks = 10;
-            tapPhase = (tapPhase + 1) % 4;
-            tapTimer = 6;
-        } else {
+        } else if (cooldownTicks > 0) {
             cooldownTicks--;
-        }
-
-        if (tapTimer > 0) {
-            tapTimer--;
-            boolean shouldTap = (tapPhase == 1 || tapPhase == 2);
-            if (shouldTap) {
-                baritone.getInputOverrideHandler().setInputForceState(Input.MOVE_FORWARD, false);
-                baritone.getInputOverrideHandler().setInputForceState(Input.SPRINT, false);
-            }
         }
     }
 
@@ -430,6 +404,29 @@ public final class CombatBehavior extends Behavior {
         if (bestSlot != -1) {
             player.getInventory().setSelectedSlot(bestSlot);
         }
+    }
+
+    /**
+     * 准星是否真的对准了目标。原来是距离够就 attack()，视角还没转过去就挥空，
+     * 表现为"一直挥剑却打不到生物"。现在要求 yaw/pitch 都在容差内才出手，
+     * 让攻击像挖方块一样依赖准心。
+     */
+    private boolean isAimedAt(LivingEntity target) {
+        Rotation cur = ctx.playerRotations();
+        Rotation want = RotationUtils.calcRotationFromVec3d(ctx.playerHead(), target.getBoundingBox().getCenter(), cur);
+        float dYaw = Math.abs(normalizeDegrees(want.getYaw() - cur.getYaw()));
+        float dPitch = Math.abs(want.getPitch() - cur.getPitch());
+        return dYaw < 12.0f && dPitch < 12.0f;
+    }
+
+    private static float normalizeDegrees(float deg) {
+        deg %= 360.0f;
+        if (deg >= 180.0f) {
+            deg -= 360.0f;
+        } else if (deg < -180.0f) {
+            deg += 360.0f;
+        }
+        return deg;
     }
 
     private boolean isAxe(Object item) {
@@ -473,6 +470,11 @@ public final class CombatBehavior extends Behavior {
     }
 
     private void reset() {
+        // 注意：不能无条件 clearAllKeys()。InputOverrideHandler 是全局共享的，
+        // 粗暴清空会把 PathingBehavior 正在用的移动键一起清掉，表现为"卡住不动，
+        // 手动挪几格才恢复"。只有 burst 模式真的设过输入时才清。
+        boolean usedInputs = burstMode;
+
         target = null;
         forcedTarget = false;
         burstMode = false;
@@ -480,6 +482,10 @@ public final class CombatBehavior extends Behavior {
         cooldownTicks = 0;
         tapPhase = 0;
         tapTimer = 0;
+
+        if (usedInputs) {
+            baritone.getInputOverrideHandler().clearAllKeys();
+        }
         // 恢复开战前的热键槽，避免"锁在武器栏"
         if (savedHotbarSlot != -1) {
             var p = ctx.player();

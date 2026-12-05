@@ -35,6 +35,8 @@ import net.minecraft.world.item.Items;
 public final class AutoEatBehavior extends Behavior {
 
     private static final int HUNGER_THRESHOLD = 16;
+    /** 挖方块/建造进行中只在这个饥饿值以下才吃，避免抢物品栏和右键 */
+    private static final int CRITICAL_HUNGER_THRESHOLD = 6;
     private int eatCooldown = 0;
     private boolean eating = false;
 
@@ -72,9 +74,15 @@ public final class AutoEatBehavior extends Behavior {
             return;
         }
 
+        // 挖掘/建造任务进行中不抢物品栏和右键：只在快要饿死时才吃，
+        // 否则会和挖方块的切换工具、右键交互打架。
+        boolean busyBreaking = baritone.getMineProcess().isActive()
+                || baritone.getBuilderProcess().isActive();
+        int threshold = busyBreaking ? CRITICAL_HUNGER_THRESHOLD : HUNGER_THRESHOLD;
+
         // not hungry enough
         int foodLevel = player.getFoodData().getFoodLevel();
-        if (foodLevel >= HUNGER_THRESHOLD) {
+        if (foodLevel >= threshold) {
             return;
         }
 
@@ -92,9 +100,8 @@ public final class AutoEatBehavior extends Behavior {
     }
 
     private boolean isTaskActive() {
-        return baritone.getPathingControlManager().mostRecentInControl()
-                .map(IBaritoneProcess::isActive)
-                .orElse(false);
+        // 与 CombatBehavior 保持一致：只有真的在寻路/移动才算有任务
+        return baritone.getPathingBehavior().isPathing();
     }
 
     private boolean isInCombat() {

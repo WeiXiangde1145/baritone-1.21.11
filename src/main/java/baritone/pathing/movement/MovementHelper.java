@@ -664,12 +664,25 @@ public interface MovementHelper extends ActionCosts, Helper {
     }
 
     static void moveTowards(IPlayerContext ctx, MovementState state, BlockPos pos) {
-        state.setTarget(new MovementTarget(
-                RotationUtils.calcRotationFromVec3d(ctx.playerHead(),
-                        VecUtils.getBlockPosCenter(pos),
-                        ctx.playerRotations()).withPitch(0F),
-                false
-        )).setInput(Input.MOVE_FORWARD, true);
+        Rotation wanted = RotationUtils.calcRotationFromVec3d(ctx.playerHead(),
+                VecUtils.getBlockPosCenter(pos),
+                ctx.playerRotations());
+        state.setTarget(new MovementTarget(levelOutPitch(ctx, wanted), false))
+                .setInput(Input.MOVE_FORWARD, true);
+    }
+
+    /**
+     * 平视前进方向（不低头盯着脚下那块方块）。
+     * <p>
+     * 但在水中、梯子/藤蔓、以及需要明显抬头/低头才能移动的场景，必须保留原始俯仰，
+     * 否则玩家会原地卡住不动（表现为"做着做着不动了，手动挪几格才继续"）。
+     */
+    private static Rotation levelOutPitch(IPlayerContext ctx, Rotation wanted) {
+        var player = ctx.player();
+        if (player.isInWater() || player.onClimbable()) {
+            return wanted;
+        }
+        return wanted.withPitch(Mth.clamp(wanted.getPitch(), -30.0F, 30.0F));
     }
 
     static void moveTowardsWithoutRotation(IPlayerContext ctx, MovementState state, float idealYaw) {
@@ -704,7 +717,7 @@ public interface MovementHelper extends ActionCosts, Helper {
                 distance < -22.5f ? distance + 45f : distance;
         state.setTarget(new MovementTarget(new Rotation(
                 ctx.playerRotations().getYaw() - newYaw,
-                0F
+                Mth.clamp(ctx.playerRotations().getPitch(), -30.0F, 30.0F)
         ), true));
         moveTowardsWithoutRotation(ctx, state, idealYaw);
     }

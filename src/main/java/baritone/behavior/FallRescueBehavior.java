@@ -132,21 +132,12 @@ public final class FallRescueBehavior extends Behavior {
         var player = ctx.player();
         Inventory inv = player.getInventory();
 
-        // 1. water bucket (not in nether)
+        // 只保留水桶落地水。鞘翅自救和末影珍珠自救已按需求移除：
+        // 前者会卡滑翔姿态、还会和任务抢胸甲，后者落点不可控。
         if (ctx.world().dimension() != Level.NETHER
                 && Baritone.settings().allowWaterBucketFall.value
                 && Inventory.isHotbarSlot(inv.findSlotMatchingItem(STACK_BUCKET_WATER))) {
             return RescueMethod.WATER_BUCKET;
-        }
-
-        // 2. elytra
-        if (hasElytra(inv)) {
-            return RescueMethod.ELYTRA;
-        }
-
-        // 3. ender pearl
-        if (Inventory.isHotbarSlot(inv.findSlotMatchingItem(STACK_ENDER_PEARL))) {
-            return RescueMethod.ENDER_PEARL;
         }
 
         return RescueMethod.NONE;

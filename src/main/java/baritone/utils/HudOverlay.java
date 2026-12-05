@@ -21,6 +21,7 @@ import baritone.api.BaritoneAPI;
 import baritone.api.IBaritone;
 import baritone.api.process.IBaritoneProcess;
 import baritone.process.CustomGoalProcess;
+import baritone.process.BuilderProcess;
 import baritone.process.ElytraProcess;
 import baritone.process.MineProcess;
 import net.minecraft.client.Minecraft;
@@ -63,18 +64,18 @@ public final class HudOverlay {
         }
 
         List<String> lines = new ArrayList<>();
-        IBaritoneProcess proc = baritone.getPathingControlManager().mostRecentInControl().orElse(null);
 
-        if (proc != null && proc.isActive()) {
-            if (proc instanceof ElytraProcess) {
-                lines.addAll(elytraLines(baritone));
-            } else if (proc instanceof MineProcess) {
-                lines.addAll(mineLines(baritone, (MineProcess) proc));
-            } else if (proc instanceof CustomGoalProcess) {
-                lines.addAll(gotoLines(baritone));
-            } else {
-                lines.add("无任务");
-            }
+        // 直接按优先级问各 process 是否在干活。
+        // 之前用 mostRecentInControl()，它经常返回 PathingBehavior 而不是具体任务进程，
+        // 导致 #sel 挖方块 / #mine 时 HUD 一直显示"无任务"。
+        if (baritone.getElytraProcess().isActive()) {
+            lines.addAll(elytraLines(baritone));
+        } else if (baritone.getMineProcess().isActive()) {
+            lines.addAll(mineLines(baritone));
+        } else if (baritone.getBuilderProcess().isActive()) {
+            lines.addAll(builderLines(baritone));
+        } else if (baritone.getCustomGoalProcess().isActive()) {
+            lines.addAll(gotoLines(baritone));
         } else {
             lines.add("无任务");
         }
@@ -82,17 +83,47 @@ public final class HudOverlay {
         drawPanel(g, screenWidth, screenHeight, lines);
     }
 
-    private static List<String> mineLines(IBaritone baritone, MineProcess mine) {
+    private static List<String> mineLines(IBaritone baritone) {
         List<String> lines = new ArrayList<>();
         lines.add("挖掘任务");
-        lines.add("剩余挖掘方块: " + mine.getKnownOreCount());
+        int remaining = 0;
+        if (baritone.getMineProcess() instanceof MineProcess mine) {
+            remaining = mine.getKnownOreCount();
+        }
+        lines.add("剩余挖掘方块: " + remaining);
+        appendToolDurability(baritone, lines);
+        return lines;
+    }
+
+    /**
+     * #sel 挖方块 / 区域填充走的是 BuilderProcess，不是 MineProcess。
+     * Builder 没有"剩余方块"的公开计数，这里给出区域规模作为进度参考。
+     */
+    private static List<String> builderLines(IBaritone baritone) {
+        List<String> lines = new ArrayList<>();
+        lines.add("区域任务 (sel)");
+        if (baritone.getBuilderProcess() instanceof BuilderProcess bp) {
+            var schematic = bp.getSchematic();
+            if (schematic != null) {
+                int w = schematic.widthX();
+                int h = schematic.heightY();
+                int l = schematic.lengthZ();
+                long total = (long) w * h * l;
+                lines.add("区域大小: " + w + "×" + h + "×" + l);
+                lines.add("总方块数: " + total);
+            }
+        }
+        appendToolDurability(baritone, lines);
+        return lines;
+    }
+
+    private static void appendToolDurability(IBaritone baritone, List<String> lines) {
         ItemStack held = baritone.getPlayerContext().player().getMainHandItem();
-        if (held.isEmpty()) {
+        if (held.isEmpty() || held.getMaxDamage() <= 0) {
             lines.add("当前工具耐久: 无");
         } else {
             lines.add("当前工具耐久: " + (held.getMaxDamage() - held.getDamageValue()) + "/" + held.getMaxDamage());
         }
-        return lines;
     }
 
     private static List<String> elytraLines(IBaritone baritone) {
