@@ -687,7 +687,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             equipBestWeapon();
         }
 
-        if (dist <= tactic.engageRange()) {
+        if (dist <= meleeEngageRange()) {
             setState(State.STRIKE);
             strikeJitter = jitter(0, 2);
             return;
@@ -714,7 +714,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         if (lastGoalPos == null || mobPos.distSqr(lastGoalPos) > 4) {
             lastGoalPos = mobPos;
         }
-        moveGoal = new GoalNear(mobPos, (int) Math.max(1, tactic.engageRange() - 1));
+        moveGoal = new GoalNear(mobPos, (int) Math.max(1, meleeEngageRange() - 1));
     }
 
     private void doStrike() {
@@ -759,7 +759,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
 
     /** The default: swing on cooldown at melee reach. */
     private void doMeleeStrike(Player player, double dist) {
-        if (dist > tactic.engageRange()) {
+        if (dist > meleeEngageRange()) {
             setState(State.APPROACH);
             return;
         }
@@ -774,6 +774,13 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             return;
         }
         // the cheat core: direct attack call (swings main hand internally) 鈥?a moving attacker
+        double liveDist = player.distanceTo(target);
+        if (!target.isAlive() || target.isRemoved()
+                || liveDist > meleeEngageRange()
+                || (liveDist > 2.0 && !player.hasLineOfSight(target))) {
+            setState(State.APPROACH);
+            return;
+        }
         ctx.minecraft().gameMode.attack(player, target);
         cooldown = (int) Math.max(4, player.getCurrentItemAttackStrengthDelay() / 2);
         meleeShieldStreak = 0; // we exploited a cooldown window 鈥?reset the hold-too-long failsafe
@@ -849,7 +856,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
      * strike for the bonus. Falls back to a plain melee swing if velocity strikes are disabled.
      */
     private void doVelocityStrike(Player player, double dist) {
-        if (dist > tactic.engageRange()) {
+        if (dist > meleeEngageRange()) {
             setState(State.APPROACH);
             return;
         }
@@ -879,6 +886,13 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, false);
         baritone.getInputOverrideHandler().setInputForceState(Input.SPRINT, false);
         baritone.getInputOverrideHandler().setInputForceState(Input.MOVE_FORWARD, false);
+        double liveDist = player.distanceTo(target);
+        if (!target.isAlive() || target.isRemoved()
+                || liveDist > meleeEngageRange()
+                || (liveDist > 2.0 && !player.hasLineOfSight(target))) {
+            setState(State.APPROACH);
+            return;
+        }
         ctx.minecraft().gameMode.attack(player, target);
         cooldown = (int) Math.max(4, player.getCurrentItemAttackStrengthDelay() / 2);
         meleeShieldStreak = 0; // we exploited a cooldown window 鈥?reset the hold-too-long failsafe
@@ -914,10 +928,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         aim(below);
 
         double dist = player.distanceTo(below);
-        double reach = Baritone.settings().combatReach.value;
-        if (ctx.minecraft().getSingleplayerServer() == null) {
-            reach = Math.min(reach, 3.0); // 服务端按原版距离判定，别超出
-        }
+        double reach = meleeReach();
         boolean falling = !player.onGround() && player.getDeltaMovement().y < 0;
 
         // 下落够了且在范围里 → 打出重击
@@ -1011,15 +1022,15 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
 
         // swarm kite: >=2 hostiles in melee -> back off the group centroid to create space
         if (countNearbyHostiles(MELEE_THREAT) >= SWARM_KITE_THRESHOLD) {
-            backOffFromCentroid(tactic.kiteRange());
+            backOffFromCentroid(meleeKiteRange());
             return;
         }
 
         // melee hit-and-run: while our swing recovers, hold at the edge of reach (~3.5) so the
         // mob whiffs; only retreat if it's inside that range, otherwise hold and let STRIKE close
         // in. kiteRange < engageRange, so we stay able to hit 鈥?no more backing out of reach.
-        if (cooldown > 0 && dist < tactic.kiteRange()) {
-            backOff(tactic.kiteRange());
+        if (cooldown > 0 && dist < meleeKiteRange()) {
+            backOff(meleeKiteRange());
             return;
         }
 
@@ -1324,9 +1335,11 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
     private LivingEntity pickTarget() {
         Player player = ctx.player();
         return ctx.entitiesStream()
-                .filter(e -> e instanceof LivingEntity && e.isAlive() && e != player)
+                .filter(e -> e instanceof LivingEntity && e.isAlive() && !e.isRemoved() && e != player)
                 .filter(e -> filter.predicate().test(e))
                 .filter(e -> e.distanceToSqr(player) <= SCAN_RANGE * SCAN_RANGE)
+                // 远处的目标要求真的看得见，避免锁定客户端根本没渲染的实体（看着像在打空气）
+                .filter(e -> e.distanceToSqr(player) <= 64.0 || player.hasLineOfSight(e))
                 .map(e -> (LivingEntity) e)
                 // priority: hostile first, then lowest HP, then nearest
                 .min(Comparator
@@ -1356,7 +1369,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         if (player == null) return null;
         double rs = range * range;
         return ctx.entitiesStream()
-                .filter(e -> e instanceof LivingEntity && e.isAlive() && e != player)
+                .filter(e -> e instanceof LivingEntity && e.isAlive() && !e.isRemoved() && e != player)
                 .filter(CombatProcess::isHostile)
                 .filter(e -> e.distanceToSqr(player) <= rs)
                 .min(Comparator.comparingDouble(e -> e.distanceToSqr(player)))
@@ -1370,7 +1383,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         if (player == null) return 0;
         double rs = range * range;
         return (int) ctx.entitiesStream()
-                .filter(e -> e instanceof LivingEntity && e.isAlive() && e != player)
+                .filter(e -> e instanceof LivingEntity && e.isAlive() && !e.isRemoved() && e != player)
                 .filter(CombatProcess::isHostile)
                 .filter(e -> e.distanceToSqr(player) <= rs)
                 .count();
@@ -1430,6 +1443,31 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         Player player = ctx.player();
         if (player == null) return false;
         return target.distanceToSqr(player) <= PURSUE_RANGE * PURSUE_RANGE;
+    }
+
+    /**
+     * 实际可用的近战交互距离。combatReach 的 ENTITY_INTERACTION_RANGE 加成只在客户端生效；
+     * 纯服务器（getSingleplayerServer()==null）的服务端仍按玩家原版交互距离判定，超过就被
+     * 服务端拒绝，表现为"冲到怪面前却挥空"。所以在服务器上收敛到原版 3.0 并留一点余量。
+     */
+    private double meleeReach() {
+        double r = Baritone.settings().combatReach.value;
+        if (ctx.minecraft().getSingleplayerServer() == null) {
+            r = Math.min(r, 3.0);
+        }
+        return r;
+    }
+
+    /** 近战进入/出手距离：不超过实际可用交互距离。 */
+    private double meleeEngageRange() {
+        double base = tactic == null ? 4.5 : tactic.engageRange();
+        return Math.min(base, meleeReach());
+    }
+
+    /** 攻击后拉开保持的距离：略小于交互距离，保证下一次还能打到。 */
+    private double meleeKiteRange() {
+        double base = tactic == null ? 3.5 : tactic.kiteRange();
+        return Math.max(2.0, Math.min(base, meleeReach() - 0.5));
     }
 
     /**
