@@ -20,6 +20,7 @@ package baritone.behavior;
 import baritone.Baritone;
 import baritone.api.event.events.PlayerUpdateEvent;
 import baritone.api.event.events.type.EventState;
+import baritone.api.process.IBaritoneProcess;
 import baritone.api.utils.Rotation;
 import baritone.api.utils.RotationUtils;
 import baritone.api.utils.input.Input;
@@ -53,6 +54,10 @@ public final class CombatBehavior extends Behavior {
     private boolean strafeDirection = true;
     private int strafeTimer = 0;
     private int totemTimer = 0;
+    // 战斗开始前玩家的热键槽，战斗结束后恢复，避免"锁在剑的物品栏"
+    private int savedHotbarSlot = -1;
+    // burst 模式换下来的原胸甲，结束后换回，避免一直穿着鞘翅
+    private ItemStack savedChestplate = null;
 
     private enum BurstPhase {
         ASCEND, GLIDE, DIVE, STRIKE
@@ -70,6 +75,15 @@ public final class CombatBehavior extends Behavior {
         }
         var player = ctx.player();
         if (player == null || ctx.world() == null) {
+            return;
+        }
+
+        // ★ 只有 Baritone 真正有任务在跑时才接管战斗。
+        // 否则玩家手动游玩会被强行接管：自动打怪、强制前进、锁住武器栏、无法跳跃。
+        if (!isTaskActive()) {
+            if (target != null || forcedTarget || savedHotbarSlot != -1 || savedChestplate != null) {
+                reset();
+            }
             return;
         }
 
@@ -91,6 +105,11 @@ public final class CombatBehavior extends Behavior {
             return;
         }
 
+        // 记录开战前的热键槽，战斗结束后恢复
+        if (savedHotbarSlot == -1) {
+            savedHotbarSlot = player.getInventory().getSelectedSlot();
+        }
+
         // decide burst mode: player or high-HP mob
         burstMode = target instanceof Player || target.getHealth() > 50.0f;
 
@@ -105,6 +124,16 @@ public final class CombatBehavior extends Behavior {
     }
 
     // ───────────────────────── target selection ─────────────────────────
+
+    /**
+     * Baritone 当前是否真有任务在跑（goto/mine/sel/follow/elytra/process 等）。
+     * 只有为 true 时才允许自动战斗，避免无任务时抢占玩家控制权。
+     */
+    private boolean isTaskActive() {
+        return baritone.getPathingControlManager().mostRecentInControl()
+                .map(IBaritoneProcess::isActive)
+                .orElse(false);
+    }
 
     /**
      * Force-attack a specific entity (used by #kill command). Overrides hostile detection
@@ -180,6 +209,10 @@ public final class CombatBehavior extends Behavior {
         switch (burstPhase) {
             case ASCEND -> {
                 if (player.getItemBySlot(EquipmentSlot.CHEST).getItem() != Items.ELYTRA) {
+                    // 记下原胸甲，结束后换回
+                    if (savedChestplate == null) {
+                        savedChestplate = player.getItemBySlot(EquipmentSlot.CHEST).copy();
+                    }
                     equipElytra();
                     return;
                 }
@@ -447,6 +480,33 @@ public final class CombatBehavior extends Behavior {
         cooldownTicks = 0;
         tapPhase = 0;
         tapTimer = 0;
+        // 恢复开战前的热键槽，避免"锁在武器栏"
+        if (savedHotbarSlot != -1) {
+            var p = ctx.player();
+            if (p != null) {
+                p.getInventory().setSelectedSlot(savedHotbarSlot);
+            }
+            savedHotbarSlot = -1;
+        }
+        // 若 burst 模式换上了鞘翅，把原来的胸甲换回来
+        if (savedChestplate != null) {
+            var p = ctx.player();
+            if (p != null && !savedChestplate.isEmpty()
+                    && p.getItemBySlot(EquipmentSlot.CHEST).getItem() == Items.ELYTRA
+                    && savedChestplate.getItem() != Items.ELYTRA) {
+                int elytraSlot = -1;
+                for (int i = 0; i < 36; i++) {
+                    if (p.getInventory().getItem(i).getItem() == Items.ELYTRA) {
+                        elytraSlot = i;
+                        break;
+                    }
+                }
+                if (elytraSlot != -1) {
+                    swapToChest(p, elytraSlot);
+                }
+            }
+            savedChestplate = null;
+        }
         baritone.getInputOverrideHandler().clearAllKeys();
     }
 }

@@ -20,6 +20,7 @@ package baritone.behavior;
 import baritone.Baritone;
 import baritone.api.event.events.PlayerUpdateEvent;
 import baritone.api.event.events.type.EventState;
+import baritone.api.process.IBaritoneProcess;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
@@ -48,6 +49,12 @@ public final class AutoEatBehavior extends Behavior {
         }
         var player = ctx.player();
         if (player == null || ctx.world() == null) {
+            return;
+        }
+
+        // ★ 只在 Baritone 有任务在跑时自动进食，避免手动游玩时抢槽位
+        if (!isTaskActive()) {
+            eating = false;
             return;
         }
 
@@ -82,6 +89,12 @@ public final class AutoEatBehavior extends Behavior {
         inv.setSelectedSlot(foodSlot);
         ctx.playerController().processRightClick(player, ctx.world(), InteractionHand.MAIN_HAND);
         eating = true;
+    }
+
+    private boolean isTaskActive() {
+        return baritone.getPathingControlManager().mostRecentInControl()
+                .map(IBaritoneProcess::isActive)
+                .orElse(false);
     }
 
     private boolean isInCombat() {
