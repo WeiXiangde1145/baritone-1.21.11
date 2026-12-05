@@ -71,7 +71,8 @@ public final class DefaultCommands {
                 new ElytraCommand(baritone),
                 new FindElytraCommand(baritone),
                 new MineModeCommand(baritone),
-                new SeedCommand(baritone)
+                new SeedCommand(baritone),
+                new HuntCommand(baritone)
         ));
         ExecutionControlCommands prc = new ExecutionControlCommands(baritone);
         commands.add(prc.pauseCommand);

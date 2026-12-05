@@ -17,6 +17,7 @@
 
 package baritone.api;
 
+import baritone.api.process.AutoDefendMode;
 import baritone.api.utils.Helper;
 import baritone.api.utils.NotificationHelper;
 import baritone.api.utils.SettingsUtil;
@@ -1220,6 +1221,130 @@ public final class Settings {
      * 种子探矿时向前搜索的区块半径。半径 8 表示 17x17 个区块。
      */
     public final Setting<Integer> mineSeedChunkRadius = new Setting<>(8);
+
+    // ───────────────────────── combat ─────────────────────────
+
+    /**
+     * 战斗系统总开关。关闭时 #hunt 会拒绝启动。
+     */
+    public final Setting<Boolean> combatEnabled = new Setting<>(true);
+
+    /**
+     * 单次战斗任务的最长持续时间（秒），超时自动放弃，避免被一次缠斗卡死。
+     */
+    public final Setting<Integer> combatMaxDurationSeconds = new Setting<>(300);
+
+    /**
+     * 战斗期间给 ENTITY_INTERACTION_RANGE 加到的值，用来在近战怪攻击范围外出手。
+     * 设为 3.0（原版值）即关闭加成。单机同时作用于客户端与集成服务器玩家；纯服务器无效。
+     */
+    public final Setting<Double> combatReach = new Setting<>(4.5);
+
+    /**
+     * 是否用 LookBehavior 平滑转向并遵守挥击冷却（更像真人、DPS 略低）。
+     * 关闭则直接对准、每个可用 tick 都出手。
+     */
+    public final Setting<Boolean> combatHumanizeAim = new Setting<>(true);
+
+    /**
+     * 搜索目标的最长时间（秒），超过就放弃这次 hunt。
+     */
+    public final Setting<Integer> combatSearchTimeoutSeconds = new Setting<>(60);
+
+    /**
+     * 击杀后是否走过去捡掉落物（自动防御模式下跳过，优先保证生存）。
+     */
+    public final Setting<Boolean> combatCollectLoot = new Setting<>(true);
+
+    /**
+     * 捡掉落物的搜索半径（格）。
+     */
+    public final Setting<Double> combatLootRadius = new Setting<>(8.0);
+
+    /**
+     * 捡掉落物的最长时间（秒）。
+     */
+    public final Setting<Integer> combatLootTimeoutSeconds = new Setting<>(8);
+
+    /**
+     * 自动防御模式：OFF 不自动开战 / TASK 仅在别的任务运行时防御 / ALWAYS 空闲也防御。
+     */
+    public final Setting<AutoDefendMode> combatAutoDefendMode = new Setting<>(AutoDefendMode.OFF);
+
+    /**
+     * 敌对生物进入这个半径（格）就视为直接威胁，触发自动防御。
+     */
+    public final Setting<Double> combatDefendRange = new Setting<>(10.0);
+
+    /**
+     * 自动防御时的追击上限（格），超过就放弃并交还控制权。
+     */
+    public final Setting<Double> combatDefendPursueRange = new Setting<>(18.0);
+
+    /**
+     * 战斗时是否用盾牌格挡弹射物与近战攻击。
+     */
+    public final Setting<Boolean> combatUseShield = new Setting<>(true);
+
+    /**
+     * 预测弹射物命中玩家的前瞻 tick 数。
+     */
+    public final Setting<Integer> combatProjectileLookahead = new Setting<>(10);
+
+    /**
+     * 判定弹射物会命中时，玩家碰撞箱外扩的半径（格）。越大越保守。
+     */
+    public final Setting<Double> combatShieldRadius = new Setting<>(0.5);
+
+    /**
+     * 在预测命中前多少 tick 举盾，保证箭到之前盾已经立起来。
+     */
+    public final Setting<Integer> combatShieldLeadTicks = new Setting<>(5);
+
+    /**
+     * 近战怪刚挥空/被格挡后处于冷却，是否抓住这个窗口举盾反击。
+     */
+    public final Setting<Boolean> combatMeleeBlock = new Setting<>(true);
+
+    /**
+     * 近战格挡的最长持续 tick 数，超过就放盾后撤重置，防止一直举盾卡死。
+     */
+    public final Setting<Integer> combatMeleeShieldMaxHold = new Setting<>(40);
+
+    /**
+     * 远程怪瞄准自己时是否横向闪避。
+     */
+    public final Setting<Boolean> combatDodgeRanged = new Setting<>(true);
+
+    /**
+     * 远程怪视线夹角（度）在多少以内算"正在瞄我"，触发闪避。
+     */
+    public final Setting<Double> combatDodgeAngle = new Setting<>(18.0);
+
+    /**
+     * 目标超出近战范围时是否用弓。
+     */
+    public final Setting<Boolean> combatUseBow = new Setting<>(true);
+
+    /**
+     * 目标近于此距离（格）就换回近战，不用弓。
+     */
+    public final Setting<Double> combatBowMinRange = new Setting<>(6.0);
+
+    /**
+     * 拉弓多少 tick 后释放（原版满蓄力约 20 tick）。
+     */
+    public final Setting<Integer> combatBowDrawTicks = new Setting<>(20);
+
+    /**
+     * 强制使用弓，不管距离。用 #hunt bow on|off 切换，hunt 结束自动清除。
+     */
+    public final Setting<Boolean> combatForceBow = new Setting<>(false);
+
+    /**
+     * 对速度加成的武器（重锤、三叉戟）是否把出手时机对准高速度（下落/冲刺）。
+     */
+    public final Setting<Boolean> combatVelocityStrikes = new Setting<>(true);
 
     /**
      * What Y level to go to for legit strip mining

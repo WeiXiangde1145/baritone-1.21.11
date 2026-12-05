@@ -95,6 +95,14 @@ public interface IBaritone {
     IElytraProcess getElytraProcess();
 
     /**
+     * Returns the {@link ICombatProcess} for this {@link IBaritone} instance, which drives
+     * {@code #hunt} and (optionally) automatic self-defence.
+     *
+     * @return The {@link ICombatProcess} instance
+     */
+    ICombatProcess getCombatProcess();
+
+    /**
      * @return The {@link IWorldProvider} instance
      * @see IWorldProvider
      */

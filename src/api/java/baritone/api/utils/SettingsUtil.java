@@ -302,6 +302,31 @@ public class SettingsUtil {
             public boolean accepts(Type type) {
                 return Map.class.isAssignableFrom(TypeUtils.resolveBaseClass(type));
             }
+        },
+        /**
+         * 通用枚举解析器。放在最后，让 MIRROR / ROTATION 这些专用解析器优先命中。
+         */
+        ENUM() {
+            @Override
+            @SuppressWarnings({"unchecked", "rawtypes"})
+            public Object parse(Type type, String raw) {
+                Class<?> clazz = TypeUtils.resolveBaseClass(type);
+                if (clazz == null || !clazz.isEnum()) {
+                    throw new IllegalArgumentException("not an enum: " + type);
+                }
+                return Enum.valueOf((Class) clazz, raw.trim().toUpperCase());
+            }
+
+            @Override
+            public String toString(Type type, Object value) {
+                return value instanceof Enum ? ((Enum<?>) value).name() : String.valueOf(value);
+            }
+
+            @Override
+            public boolean accepts(Type type) {
+                Class<?> clazz = TypeUtils.resolveBaseClass(type);
+                return clazz != null && clazz.isEnum();
+            }
         };
 
         private final Class<?> cla$$;

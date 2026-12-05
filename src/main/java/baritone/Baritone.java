@@ -23,6 +23,7 @@ import baritone.api.Settings;
 import baritone.api.behavior.IBehavior;
 import baritone.api.event.listener.IEventBus;
 import baritone.api.process.IBaritoneProcess;
+import baritone.api.process.ICombatProcess;
 import baritone.api.process.IElytraProcess;
 import baritone.api.utils.IPlayerContext;
 import baritone.behavior.*;
@@ -82,6 +83,7 @@ public class Baritone implements IBaritone {
     private final FarmProcess farmProcess;
     private final InventoryPauserProcess inventoryPauserProcess;
     private final IElytraProcess elytraProcess;
+    private final CombatProcess combatProcess;
 
     private final PathingControlManager pathingControlManager;
     private final SelectionManager selectionManager;
@@ -113,7 +115,9 @@ public class Baritone implements IBaritone {
             this.inputOverrideHandler = this.registerBehavior(InputOverrideHandler::new);
             this.registerBehavior(WaypointBehavior::new);
             this.registerBehavior(FallRescueBehavior::new);
-            this.combatBehavior = this.registerBehavior(CombatBehavior::new);
+            // 旧战斗 Behavior 只构造、不再注册：战斗完全交给 CombatProcess（#hunt / 自动防御）。
+            // 保留实例是为了 getCombatBehavior() 的兼容性，它不会再监听任何事件。
+            this.combatBehavior = new CombatBehavior(this);
             this.findElytraBehavior = this.registerBehavior(FindElytraBehavior::new);
             this.registerBehavior(AutoEatBehavior::new);
         }
@@ -129,6 +133,7 @@ public class Baritone implements IBaritone {
             this.farmProcess             = this.registerProcess(FarmProcess::new);
             this.inventoryPauserProcess  = this.registerProcess(InventoryPauserProcess::new);
             this.elytraProcess           = this.registerProcess(ElytraProcess::create);
+            this.combatProcess           = this.registerProcess(CombatProcess::new);
             this.registerProcess(BackfillProcess::new);
         }
 
@@ -252,6 +257,11 @@ public class Baritone implements IBaritone {
     @Override
     public IElytraProcess getElytraProcess() {
         return this.elytraProcess;
+    }
+
+    @Override
+    public ICombatProcess getCombatProcess() {
+        return this.combatProcess;
     }
 
     @Override
