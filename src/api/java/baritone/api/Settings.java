@@ -1357,6 +1357,22 @@ public final class Settings {
     public final Setting<Boolean> combatVelocityStrikes = new Setting<>(true);
 
     /**
+     * 烟花鞘翅锤连招：有鞘翅 + 重锤 + 烟花时，先升空、空中换掉鞘翅制造下坠，
+     * 再对准目标砸下去吃满重锤的下落加成。只对玩家和血量高于 50 的目标使用。
+     */
+    public final Setting<Boolean> combatMaceSwap = new Setting<>(true);
+
+    /**
+     * 只有下落高度达到这个值（格）才出手，保证重锤的下落加成够高。原版每格约 +5 伤害。
+     */
+    public final Setting<Double> combatMaceMinFall = new Setting<>(8.0);
+
+    /**
+     * 连招升空时，要飞到目标上方多少格才开始换甲下坠。
+     */
+    public final Setting<Double> combatMaceAscendHeight = new Setting<>(12.0);
+
+    /**
      * What Y level to go to for legit strip mining
      */
     public final Setting<Integer> legitMineYLevel = new Setting<>(-59);

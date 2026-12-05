@@ -45,6 +45,8 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -278,6 +280,18 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         lastGoalPos = null;
         searchAnchor = null;
         prevAimed = false;
+        // 中途取消战斗时，别把玩家留在"换过甲"的状态
+        if (macePhase != MacePhase.NONE) {
+            Player p = ctx.player();
+            if (p != null && maceHadElytra && !p.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)) {
+                int slot = findElytraSlot(p);
+                if (slot != -1) {
+                    swapToChestSlot(p, slot);
+                }
+            }
+            macePhase = MacePhase.NONE;
+            maceTicks = 0;
+        }
         stopBowDraw();
         lowerShield();
         restoreReach();
@@ -844,6 +858,16 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
      * strike for the bonus. Falls back to a plain melee swing if velocity strikes are disabled.
      */
     private void doVelocityStrike(Player player, double dist) {
+        // 烟花鞘翅锤连招：升空 → 空中换甲制造下坠 → 对准砸。
+        // 一旦进入连招就必须走完 RESTORE，否则胸甲/鞘翅会卡在换过的状态。
+        if (macePhase != MacePhase.NONE) {
+            doMaceCombo(player);
+            return;
+        }
+        if (weaponType == WeaponType.VELOCITY_SCALED && shouldMaceCombo(player)) {
+            doMaceCombo(player);
+            return;
+        }
         if (dist > tactic.engageRange()) {
             setState(State.APPROACH);
             return;
@@ -880,8 +904,194 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         setState(State.RECOVER);
     }
 
-    private void doRecover() {
-        if (!validTarget()) {
+    // ------------------------------------------------- 烟花鞘翅锤连招
+
+    private enum MacePhase { NONE, ASCEND, SWAP, DIVE, RESTORE }
+
+    private MacePhase macePhase = MacePhase.NONE;
+    private int maceTicks = 0;
+    /** 连招开始前是否穿着鞘翅，决定结束后恢复成鞘翅还是胸甲 */
+    private boolean maceHadElytra = true;
+
+    /** 是否走烟花鞘翅锤连招：重锤在手 + 有鞘翅和烟花，且目标是玩家或高血目标。 */
+    private boolean shouldMaceCombo(Player player) {
+        if (!Baritone.settings().combatMaceSwap.value) {
+            return false;
+        }
+        if (!player.getMainHandItem().is(Items.MACE)) {
+            return false;
+        }
+        if (!(target instanceof Player) && target.getHealth() <= 50.0f) {
+            return false;
+        }
+        return findElytraSlot(player) != -1 && hasFirework(player);
+    }
+
+    /**
+     * 烟花鞘翅锤连招。
+     * <p>
+     * 时序就是 B 站那套手法：穿鞘翅 → 放烟花升空 → 飞到目标上方一定高度后
+     * <b>在空中换掉鞘翅</b>（滑翔状态自然结束，开始自由落体）→ 对准目标 →
+     * 下落够高时用重锤砸下去（原版每格约 +5 伤害）→ 最后把装备恢复原样。
+     */
+    private void doMaceCombo(Player player) {
+        switch (macePhase) {
+            case ASCEND -> doMaceAscend(player);
+            case SWAP -> doMaceSwap(player);
+            case DIVE -> doMaceDive(player);
+            case RESTORE -> doMaceRestore(player);
+            default -> {
+                maceHadElytra = player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA);
+                maceTicks = 0;
+                macePhase = MacePhase.ASCEND;
+            }
+        }
+    }
+
+    private void doMaceAscend(Player player) {
+        // 先穿上鞘翅
+        if (!player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)) {
+            int slot = findElytraSlot(player);
+            if (slot == -1) {
+                macePhase = MacePhase.NONE;
+                return;
+            }
+            swapToChestSlot(player, slot);
+            return;
+        }
+        // 起跳 → 开滑翔
+        if (!player.isFallFlying()) {
+            if (player.onGround()) {
+                baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, true);
+            } else if (player.tryToStartFallFlying()) {
+                baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, false);
+            }
+            return;
+        }
+        // 滑翔中：放烟花升空
+        baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, false);
+        earnFirework(player);
+        if (player.getY() > target.getY() + Baritone.settings().combatMaceAscendHeight.value) {
+            macePhase = MacePhase.SWAP;
+            maceTicks = 0;
+        }
+    }
+
+    private void doMaceSwap(Player player) {
+        // 空中把鞘翅换成胸甲：滑翔结束，进入自由落体
+        if (player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)) {
+            int chest = findChestplateSlot(player);
+            if (chest != -1) {
+                swapToChestSlot(player, chest);
+                maceTicks = 2;
+                return;
+            }
+        }
+        if (maceTicks > 0) {
+            maceTicks--;
+            return;
+        }
+        macePhase = MacePhase.DIVE;
+    }
+
+    private void doMaceDive(Player player) {
+        aim(target);
+        equipMace(player);
+        if (player.onGround()) {
+            // 落地还没砸到，复位后重来
+            macePhase = MacePhase.RESTORE;
+            maceTicks = 4;
+            return;
+        }
+        if (player.fallDistance < Baritone.settings().combatMaceMinFall.value) {
+            return;
+        }
+        ctx.minecraft().gameMode.attack(player, target);
+        player.swing(InteractionHand.MAIN_HAND);
+        cooldown = (int) Math.max(4, player.getCurrentItemAttackStrengthDelay() / 2);
+        macePhase = MacePhase.RESTORE;
+        maceTicks = 3;
+        setState(State.RECOVER);
+    }
+
+    private void doMaceRestore(Player player) {
+        if (maceTicks > 0) {
+            maceTicks--;
+            return;
+        }
+        if (maceHadElytra && !player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)) {
+            int slot = findElytraSlot(player);
+            if (slot != -1) {
+                swapToChestSlot(player, slot);
+                return;
+            }
+        }
+        macePhase = MacePhase.NONE;
+    }
+
+    private int findElytraSlot(Player player) {
+        for (int i = 0; i < 36; i++) {
+            if (player.getInventory().getItem(i).is(Items.ELYTRA)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private int findChestplateSlot(Player player) {
+        for (int i = 0; i < 36; i++) {
+            ItemStack s = player.getInventory().getItem(i);
+            if (s.is(Items.NETHERITE_CHESTPLATE) || s.is(Items.DIAMOND_CHESTPLATE)
+                    || s.is(Items.IRON_CHESTPLATE) || s.is(Items.GOLDEN_CHESTPLATE)
+                    || s.is(Items.CHAINMAIL_CHESTPLATE) || s.is(Items.LEATHER_CHESTPLATE)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** 把背包第 invIndex 格的东西换进胸甲槽（菜单 slot 6），三次 PICKUP 点击。 */
+    private void swapToChestSlot(Player player, int invIndex) {
+        final int CHEST_MENU_SLOT = 6;
+        int slotId = invIndex < 9 ? invIndex + 36 : invIndex;
+        int id = player.inventoryMenu.containerId;
+        ctx.playerController().windowClick(id, slotId, 0, ClickType.PICKUP, player);
+        ctx.playerController().windowClick(id, CHEST_MENU_SLOT, 0, ClickType.PICKUP, player);
+        ctx.playerController().windowClick(id, slotId, 0, ClickType.PICKUP, player);
+    }
+
+    private boolean hasFirework(Player player) {
+        for (int i = 0; i < 36; i++) {
+            if (player.getInventory().getItem(i).is(Items.FIREWORK_ROCKET)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void earnFirework(Player player) {
+        for (int i = 0; i < 9; i++) {
+            if (player.getInventory().getItem(i).is(Items.FIREWORK_ROCKET)) {
+                player.getInventory().setSelectedSlot(i);
+                ctx.playerController().processRightClick(player, ctx.world(), InteractionHand.MAIN_HAND);
+                return;
+            }
+        }
+    }
+
+    private void equipMace(Player player) {
+        if (player.getMainHandItem().is(Items.MACE)) {
+            return;
+        }
+        for (int i = 0; i < 9; i++) {
+            if (player.getInventory().getItem(i).is(Items.MACE)) {
+                player.getInventory().setSelectedSlot(i);
+                return;
+            }
+        }
+    }
+
+    private void doRecover() {        if (!validTarget()) {
             onTargetLost();
             return;
         }
