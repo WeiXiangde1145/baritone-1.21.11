@@ -1203,6 +1203,25 @@ public final class Settings {
     public final Setting<Boolean> legitMine = new Setting<>(false);
 
     /**
+     * 种子探矿模式。开启后 #mine 不再扫描已加载区块（不依赖区块缓存与视觉），
+     * 而是用 #seed 设置的种子推算出矿物候选位置，直接前往挖掘。
+     * 适用于有反矿透检测的服务器。只影响 #mine，其他任务不受影响。
+     * 用 #minemode seed 开启，#minemode 0 关闭。
+     */
+    public final Setting<Boolean> mineModeSeed = new Setting<>(false);
+
+    /**
+     * 种子探矿用的世界种子。通过 #seed &lt;种子&gt; 设置。
+     * 支持纯数字或带引号的字符串（字符串会按 Java 的 String.hashCode 折成数字）。
+     */
+    public final Setting<String> mineSeedValue = new Setting<>("");
+
+    /**
+     * 种子探矿时向前搜索的区块半径。半径 8 表示 17x17 个区块。
+     */
+    public final Setting<Integer> mineSeedChunkRadius = new Setting<>(8);
+
+    /**
      * What Y level to go to for legit strip mining
      */
     public final Setting<Integer> legitMineYLevel = new Setting<>(-59);

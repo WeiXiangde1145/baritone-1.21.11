@@ -76,6 +76,16 @@ public final class FallRescueBehavior extends Behavior {
             return;
         }
 
+        // ★ 只有 Baritone 真的在跑任务时才允许自救。
+        // 之前无任务时，玩家自己跳两下（fallDistance >= 4）就会掏出水桶举着不放，
+        // 表现为"莫名其妙拿出水桶却不用"。
+        if (!baritone.getPathingBehavior().isPathing()) {
+            if (rescuing) {
+                reset();
+            }
+            return;
+        }
+
         // 落地或卡死时把胸甲换回来。FALL_FLYING 标志由 MixinEntity 统一清除
         // （setSharedFlag 是 protected，只能从 Entity 的 mixin 内部调用）。
         boolean stuckGliding = player.isFallFlying()
@@ -162,14 +172,57 @@ public final class FallRescueBehavior extends Behavior {
         }
         inv.setSelectedSlot(bucketSlot);
 
-        // aim straight down at feet
-        BlockPos below = ctx.playerFeet().below();
-        Rotation rot = RotationUtils.calcRotationFromVec3d(ctx.playerHead(), VecUtils.getBlockPosCenter(below), ctx.playerRotations());
-        baritone.getLookBehavior().updateTarget(new Rotation(rot.getYaw(), 90.0F), true);
+        // 找落点：向下扫第一块固体，决定"还有多远落地"。
+        // 范围给足 32 格，否则高空坠落时前 20 多格都扫不到地面，表现为
+        // 举着水桶一直不动作，直到快贴地才开始处理。
+        BlockPos ground = findGroundBelow(32);
+        int groundDist = ground == null ? -1 : ctx.playerFeet().getY() - ground.getY();
 
-        if (ctx.isLookingAt(below) || ctx.playerRotations().isReallyCloseTo(new Rotation(rot.getYaw(), 90.0F))) {
+        if (ground == null) {
+            // 下面没有固体，放水也没用
+            return;
+        }
+
+        // 瞄准落点，并把俯仰压到垂直向下
+        Rotation rot = RotationUtils.calcRotationFromVec3d(
+                ctx.playerHead(), VecUtils.getBlockPosCenter(ground), ctx.playerRotations());
+        Rotation lookAt = new Rotation(rot.getYaw(), 90.0F);
+        baritone.getLookBehavior().updateTarget(lookAt, true);
+
+        // 放宽放水条件：原来要求准星精确命中脚下那一格，但下落时脚下就是空气，
+        // isLookingAt 永远为 false，所以只会掏出水桶举着、永远不落地水。
+        // 现在只要"已经快落地(<=3格)"并且"视线大致朝下"就右键。
+        Rotation cur = ctx.playerRotations();
+        float dPitch = Math.abs(90.0F - cur.getPitch());
+        float dYaw = Math.abs(normalizeYawDiff(cur.getYaw(), rot.getYaw()));
+        boolean aimed = dPitch < 35.0F && dYaw < 35.0F;
+
+        if (groundDist >= 0 && groundDist <= 3 && aimed) {
             baritone.getInputOverrideHandler().setInputForceState(Input.CLICK_RIGHT, true);
         }
+    }
+
+    /** 向下找第一块固体方块，最多找 range 格 */
+    private BlockPos findGroundBelow(int range) {
+        BlockPos feet = ctx.playerFeet();
+        for (int dy = 1; dy <= range; dy++) {
+            BlockPos p = feet.below(dy);
+            var state = ctx.world().getBlockState(p);
+            if (!state.isAir() && state.getFluidState().isEmpty() && state.isSolid()) {
+                return p;
+            }
+        }
+        return null;
+    }
+
+    private static float normalizeYawDiff(float a, float b) {
+        float d = (a - b) % 360.0F;
+        if (d >= 180.0F) {
+            d -= 360.0F;
+        } else if (d < -180.0F) {
+            d += 360.0F;
+        }
+        return d;
     }
 
     private void tickElytra() {

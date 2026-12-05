@@ -30,6 +30,7 @@ import baritone.pathing.movement.CalculationContext;
 import baritone.pathing.movement.MovementHelper;
 import baritone.utils.BaritoneProcessHelper;
 import baritone.utils.BlockStateInterface;
+import baritone.utils.SeedOrePredictor;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
@@ -235,6 +236,11 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
         if (Baritone.settings().legitMine.value) {
             return;
         }
+        // 种子探矿：完全不扫区块，改用种子推算候选位置
+        if (Baritone.settings().mineModeSeed.value) {
+            rescanBySeed(filter);
+            return;
+        }
         List<BlockPos> dropped = droppedItemsScan();
         List<BlockPos> locs = searchWorld(context, filter, Baritone.settings().mineMaxOreLocationsCount.value, already, blacklist, dropped);
         locs.addAll(dropped);
@@ -247,6 +253,52 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
             return;
         }
         knownOreLocations = locs;
+    }
+
+    /**
+     * 种子探矿模式的取点逻辑：不读取任何未加载区块，用世界种子 + 区块坐标
+     * 推算出目标矿石的候选位置；只剔除已加载区块里确实已经挖掉的点。
+     */
+    private void rescanBySeed(BlockOptionalMetaLookup filter) {
+        Long seed = SeedOrePredictor.parseSeed(Baritone.settings().mineSeedValue.value);
+        if (seed == null) {
+            logDirect("种子探矿已开启，但还没设置种子。先输入 #seed <种子>");
+            cancel();
+            return;
+        }
+
+        BlockPos feet = ctx.playerFeet();
+        int radius = Math.max(1, Baritone.settings().mineSeedChunkRadius.value);
+        List<BlockPos> locs = SeedOrePredictor.predictArea(seed, feet.getX() >> 4, feet.getZ() >> 4, radius, filter);
+
+        // 移除不可达的
+        locs.removeIf(blacklist::contains);
+
+        // 已加载区块里已经不再是目标方块的（说明挖过了），直接剔除，
+        // 否则预测是确定性的，会反复回到已经挖空的点。
+        locs.removeIf(pos -> ctx.world().hasChunk(pos.getX() >> 4, pos.getZ() >> 4)
+                && !filter.has(ctx.world().getBlockState(pos)));
+
+        // 就近优先
+        locs.sort(Comparator.comparingDouble(feet::distSqr));
+
+        // 候选点可能很多（每区块若干次尝试），按距离截断到设定上限，避免路径计算过慢
+        int max = Math.max(8, Baritone.settings().mineMaxOreLocationsCount.value);
+        if (locs.size() > max) {
+            locs = new ArrayList<>(locs.subList(0, max));
+        }
+
+        if (locs.isEmpty()) {
+            logDirect("种子探矿：附近已没有可挖的目标矿物，取消");
+            if (Baritone.settings().notificationOnMineFail.value) {
+                logNotification("种子探矿：附近已没有可挖的目标矿物", true);
+            }
+            cancel();
+            return;
+        }
+
+        knownOreLocations = locs;
+        logDirect("种子探矿：锁定 " + locs.size() + " 个候选位置（半径 " + radius + " 区块，不依赖区块扫描）");
     }
 
     private boolean internalMiningGoal(BlockPos pos, CalculationContext context, List<BlockPos> locs) {

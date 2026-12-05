@@ -69,7 +69,9 @@ public final class DefaultCommands {
                 new CommandAlias(baritone, "home", "Path to your home waypoint", "waypoints goto home"),
                 new SelCommand(baritone),
                 new ElytraCommand(baritone),
-                new FindElytraCommand(baritone)
+                new FindElytraCommand(baritone),
+                new MineModeCommand(baritone),
+                new SeedCommand(baritone)
         ));
         ExecutionControlCommands prc = new ExecutionControlCommands(baritone);
         commands.add(prc.pauseCommand);
