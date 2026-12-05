@@ -1239,6 +1239,22 @@ public final class Settings {
      * 设为 3.0（原版值）即关闭加成。单机同时作用于客户端与集成服务器玩家；纯服务器无效。
      */
     public final Setting<Double> combatReach = new Setting<>(4.5);
+    /**
+     * 怪物在人物下方时，优先改用重锤做下落重击（优先级高于普通近战）。
+     */
+    public final Setting<Boolean> combatMaceSlam = new Setting<>(true);
+    /**
+     * 重锤砸落判定所需的累计下落高度（格），达到后才打重击（原版每格约 +5 伤害）。
+     */
+    public final Setting<Double> combatMaceSlamFall = new Setting<>(1.5);
+    /**
+     * 判定"怪物在人物下方"的水平半径（格）。
+     */
+    public final Setting<Double> combatMaceSlamRange = new Setting<>(4.0);
+    /**
+     * 判定"怪物在人物下方"的最大垂直落差（格）。
+     */
+    public final Setting<Double> combatMaceSlamDepth = new Setting<>(8.0);
 
     /**
      * 血量低于这个值就考虑撤退，而不是继续硬拼。
@@ -1356,21 +1372,6 @@ public final class Settings {
      */
     public final Setting<Boolean> combatVelocityStrikes = new Setting<>(true);
 
-    /**
-     * 烟花鞘翅锤连招：有鞘翅 + 重锤 + 烟花时，先升空、空中换掉鞘翅制造下坠，
-     * 再对准目标砸下去吃满重锤的下落加成。只对玩家和血量高于 50 的目标使用。
-     */
-    public final Setting<Boolean> combatMaceSwap = new Setting<>(true);
-
-    /**
-     * 只有下落高度达到这个值（格）才出手，保证重锤的下落加成够高。原版每格约 +5 伤害。
-     */
-    public final Setting<Double> combatMaceMinFall = new Setting<>(8.0);
-
-    /**
-     * 连招升空时，要飞到目标上方多少格才开始换甲下坠。
-     */
-    public final Setting<Double> combatMaceAscendHeight = new Setting<>(12.0);
 
     /**
      * What Y level to go to for legit strip mining

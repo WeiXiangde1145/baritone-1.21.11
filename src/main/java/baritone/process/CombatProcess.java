@@ -45,8 +45,6 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -280,18 +278,6 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         lastGoalPos = null;
         searchAnchor = null;
         prevAimed = false;
-        // 中途取消战斗时，别把玩家留在"换过甲"的状态
-        if (macePhase != MacePhase.NONE) {
-            Player p = ctx.player();
-            if (p != null && maceHadElytra && !p.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)) {
-                int slot = findElytraSlot(p);
-                if (slot != -1) {
-                    swapToChestSlot(p, slot);
-                }
-            }
-            macePhase = MacePhase.NONE;
-            maceTicks = 0;
-        }
         stopBowDraw();
         lowerShield();
         restoreReach();
@@ -457,6 +443,11 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             // health gate this fired every tick at full HP vs a group, so the bot fled forever and
             // never re-engaged "a lot of mobs" 鈥?it just ran until they left the reaction range.
             enterRetreat();
+            return cmd();
+        }
+
+        // ---- 重锤砸落：怪物在下方时优先级最高 ----
+        if (s.combatMaceSlam.value && tryMaceSlam(player)) {
             return cmd();
         }
 
@@ -858,16 +849,6 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
      * strike for the bonus. Falls back to a plain melee swing if velocity strikes are disabled.
      */
     private void doVelocityStrike(Player player, double dist) {
-        // 烟花鞘翅锤连招：升空 → 空中换甲制造下坠 → 对准砸。
-        // 一旦进入连招就必须走完 RESTORE，否则胸甲/鞘翅会卡在换过的状态。
-        if (macePhase != MacePhase.NONE) {
-            doMaceCombo(player);
-            return;
-        }
-        if (weaponType == WeaponType.VELOCITY_SCALED && shouldMaceCombo(player)) {
-            doMaceCombo(player);
-            return;
-        }
         if (dist > tactic.engageRange()) {
             setState(State.APPROACH);
             return;
@@ -904,191 +885,100 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         setState(State.RECOVER);
     }
 
-    // ------------------------------------------------- 烟花鞘翅锤连招
-
-    private enum MacePhase { NONE, ASCEND, SWAP, DIVE, RESTORE }
-
-    private MacePhase macePhase = MacePhase.NONE;
-    private int maceTicks = 0;
-    /** 连招开始前是否穿着鞘翅，决定结束后恢复成鞘翅还是胸甲 */
-    private boolean maceHadElytra = true;
-
-    /** 是否走烟花鞘翅锤连招：重锤在手 + 有鞘翅和烟花，且目标是玩家或高血目标。 */
-    private boolean shouldMaceCombo(Player player) {
-        if (!Baritone.settings().combatMaceSwap.value) {
-            return false;
-        }
-        if (!player.getMainHandItem().is(Items.MACE)) {
-            return false;
-        }
-        if (!(target instanceof Player) && target.getHealth() <= 50.0f) {
-            return false;
-        }
-        return findElytraSlot(player) != -1 && hasFirework(player);
-    }
+    // ------------------------------------------------------------- 重锤砸落
 
     /**
-     * 烟花鞘翅锤连招。
-     * <p>
-     * 时序就是 B 站那套手法：穿鞘翅 → 放烟花升空 → 飞到目标上方一定高度后
-     * <b>在空中换掉鞘翅</b>（滑翔状态自然结束，开始自由落体）→ 对准目标 →
-     * 下落够高时用重锤砸下去（原版每格约 +5 伤害）→ 最后把装备恢复原样。
+     * 怪物在人物下方时，临时切重锤做"下落重击"：先站到它正上方（或直接起跳），
+     * 下落距离达到 combatMaceSlamFall 后在攻击范围内一锤砸下去。平地（没有下方怪）时
+     * 本方法返回 false，交回原来的战斗状态机。
+     *
+     * @return true 表示本 tick 已由重锤砸落接管
      */
-    private void doMaceCombo(Player player) {
-        switch (macePhase) {
-            case ASCEND -> doMaceAscend(player);
-            case SWAP -> doMaceSwap(player);
-            case DIVE -> doMaceDive(player);
-            case RESTORE -> doMaceRestore(player);
-            default -> {
-                maceHadElytra = player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA);
-                maceTicks = 0;
-                macePhase = MacePhase.ASCEND;
-            }
+    private boolean tryMaceSlam(Player player) {
+        int maceSlot = findHotbarItem(player, Items.MACE);
+        if (maceSlot < 0) {
+            return false;
         }
-    }
+        LivingEntity below = nearestHostileBelow(player,
+                Baritone.settings().combatMaceSlamRange.value,
+                Baritone.settings().combatMaceSlamDepth.value);
+        if (below == null) {
+            return false;
+        }
+        // 切重锤并朝目标
+        target = below;
+        if (player.getInventory().getSelectedSlot() != maceSlot) {
+            player.getInventory().setSelectedSlot(maceSlot);
+        }
+        weaponType = WeaponType.VELOCITY_SCALED;
+        aim(below);
 
-    private void doMaceAscend(Player player) {
-        // 先穿上鞘翅
-        if (!player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)) {
-            int slot = findElytraSlot(player);
-            if (slot == -1) {
-                macePhase = MacePhase.NONE;
-                return;
-            }
-            swapToChestSlot(player, slot);
-            return;
+        double dist = player.distanceTo(below);
+        double reach = Baritone.settings().combatReach.value;
+        if (ctx.minecraft().getSingleplayerServer() == null) {
+            reach = Math.min(reach, 3.0); // 服务端按原版距离判定，别超出
         }
-        // 起跳 → 开滑翔
-        if (!player.isFallFlying()) {
-            if (player.onGround()) {
-                baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, true);
-            } else if (player.tryToStartFallFlying()) {
-                baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, false);
-            }
-            return;
-        }
-        // 滑翔中：放烟花升空
-        baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, false);
-        earnFirework(player);
-        if (player.getY() > target.getY() + Baritone.settings().combatMaceAscendHeight.value) {
-            macePhase = MacePhase.SWAP;
-            maceTicks = 0;
-        }
-    }
+        boolean falling = !player.onGround() && player.getDeltaMovement().y < 0;
 
-    private void doMaceSwap(Player player) {
-        // 空中把鞘翅换成胸甲：滑翔结束，进入自由落体
-        if (player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)) {
-            int chest = findChestplateSlot(player);
-            if (chest != -1) {
-                swapToChestSlot(player, chest);
-                maceTicks = 2;
-                return;
-            }
+        // 下落够了且在范围里 → 打出重击
+        if (falling
+                && player.fallDistance >= Baritone.settings().combatMaceSlamFall.value
+                && dist <= reach
+                && cooldown <= 0) {
+            ctx.minecraft().gameMode.attack(player, below);
+            cooldown = (int) Math.max(4, player.getCurrentItemAttackStrengthDelay() / 2);
+            baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, false);
+            setState(State.RECOVER);
+            return true;
         }
-        if (maceTicks > 0) {
-            maceTicks--;
-            return;
-        }
-        macePhase = MacePhase.DIVE;
-    }
 
-    private void doMaceDive(Player player) {
-        aim(target);
-        equipMace(player);
+        // 还没起跳/没到高度：站到怪正上方再下落
         if (player.onGround()) {
-            // 落地还没砸到，复位后重来
-            macePhase = MacePhase.RESTORE;
-            maceTicks = 4;
-            return;
+            double dx = player.getX() - below.getX();
+            double dz = player.getZ() - below.getZ();
+            if (Math.sqrt(dx * dx + dz * dz) > 1.2) {
+                moveGoal = new GoalNear(below.blockPosition(), 1); // 先水平走到它上方
+            } else {
+                baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, true); // 正上方起跳积攒下落
+            }
+        } else {
+            baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, false);
         }
-        if (player.fallDistance < Baritone.settings().combatMaceMinFall.value) {
-            return;
-        }
-        ctx.minecraft().gameMode.attack(player, target);
-        player.swing(InteractionHand.MAIN_HAND);
-        cooldown = (int) Math.max(4, player.getCurrentItemAttackStrengthDelay() / 2);
-        macePhase = MacePhase.RESTORE;
-        maceTicks = 3;
-        setState(State.RECOVER);
+        return true;
     }
 
-    private void doMaceRestore(Player player) {
-        if (maceTicks > 0) {
-            maceTicks--;
-            return;
-        }
-        if (maceHadElytra && !player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA)) {
-            int slot = findElytraSlot(player);
-            if (slot != -1) {
-                swapToChestSlot(player, slot);
-                return;
+    /** 人物下方（Y 更低、水平半径内、落差不超过 maxDepth）最近的敌对生物，没有则 null。 */
+    private LivingEntity nearestHostileBelow(Player player, double horizRange, double maxDepth) {
+        LivingEntity best = null;
+        double bestD = Double.MAX_VALUE;
+        double hr2 = horizRange * horizRange;
+        for (Entity e : ctx.entitiesStream().toList()) {
+            if (!(e instanceof LivingEntity) || !e.isAlive() || e.isRemoved() || e == player) continue;
+            if (!isHostile(e)) continue;
+            double dy = player.getY() - e.getY();
+            if (dy < 0.5 || dy > maxDepth) continue; // 必须在明显下方
+            double dx = player.getX() - e.getX();
+            double dz = player.getZ() - e.getZ();
+            if (dx * dx + dz * dz > hr2) continue;
+            // 必须看得见/中间没挡（隔着地板砸不到，否则会原地起跳卡死）
+            if (!player.hasLineOfSight(e)) continue;
+            double d = e.distanceToSqr(player);
+            if (d < bestD) {
+                bestD = d;
+                best = (LivingEntity) e;
             }
         }
-        macePhase = MacePhase.NONE;
+        return best;
     }
 
-    private int findElytraSlot(Player player) {
-        for (int i = 0; i < 36; i++) {
-            if (player.getInventory().getItem(i).is(Items.ELYTRA)) {
+    /** 背包 0-8（快捷栏）里第一个指定物品的槽位，没有则 -1。 */
+    private static int findHotbarItem(Player player, Item item) {
+        for (int i = 0; i < 9; i++) {
+            if (player.getInventory().getItem(i).is(item)) {
                 return i;
             }
         }
         return -1;
-    }
-
-    private int findChestplateSlot(Player player) {
-        for (int i = 0; i < 36; i++) {
-            ItemStack s = player.getInventory().getItem(i);
-            if (s.is(Items.NETHERITE_CHESTPLATE) || s.is(Items.DIAMOND_CHESTPLATE)
-                    || s.is(Items.IRON_CHESTPLATE) || s.is(Items.GOLDEN_CHESTPLATE)
-                    || s.is(Items.CHAINMAIL_CHESTPLATE) || s.is(Items.LEATHER_CHESTPLATE)) {
-                return i;
-            }
-        }
-        return -1;
-    }
-
-    /** 把背包第 invIndex 格的东西换进胸甲槽（菜单 slot 6），三次 PICKUP 点击。 */
-    private void swapToChestSlot(Player player, int invIndex) {
-        final int CHEST_MENU_SLOT = 6;
-        int slotId = invIndex < 9 ? invIndex + 36 : invIndex;
-        int id = player.inventoryMenu.containerId;
-        ctx.playerController().windowClick(id, slotId, 0, ClickType.PICKUP, player);
-        ctx.playerController().windowClick(id, CHEST_MENU_SLOT, 0, ClickType.PICKUP, player);
-        ctx.playerController().windowClick(id, slotId, 0, ClickType.PICKUP, player);
-    }
-
-    private boolean hasFirework(Player player) {
-        for (int i = 0; i < 36; i++) {
-            if (player.getInventory().getItem(i).is(Items.FIREWORK_ROCKET)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private void earnFirework(Player player) {
-        for (int i = 0; i < 9; i++) {
-            if (player.getInventory().getItem(i).is(Items.FIREWORK_ROCKET)) {
-                player.getInventory().setSelectedSlot(i);
-                ctx.playerController().processRightClick(ctx.player(), ctx.world(), InteractionHand.MAIN_HAND);
-                return;
-            }
-        }
-    }
-
-    private void equipMace(Player player) {
-        if (player.getMainHandItem().is(Items.MACE)) {
-            return;
-        }
-        for (int i = 0; i < 9; i++) {
-            if (player.getInventory().getItem(i).is(Items.MACE)) {
-                player.getInventory().setSelectedSlot(i);
-                return;
-            }
-        }
     }
 
     private void doRecover() {        if (!validTarget()) {
@@ -1557,35 +1447,33 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
     private void equipBestWeapon() {
         Player player = ctx.player();
         if (player == null) return;
-        boolean wantVelocity = Baritone.settings().combatVelocityStrikes.value;
+        // 武器优先级：剑(0) > 斧(1) > 镐(2) > 其它(3，取伤害最高者)。
+        // 重锤/三叉戟这类速度武器不在这里主动抢，只有"怪物在下方"的重锤砸落会临时换锤。
         int best = -1;
+        int bestRank = Integer.MAX_VALUE;
         double bestDmg = -1;
         WeaponType bestType = WeaponType.MELEE;
-        boolean bestIsSword = false;
         for (int i = 0; i < 9; i++) {
             ItemStack stack = player.getInventory().getItem(i);
             if (stack.isEmpty()) continue;
             WeaponType type = WeaponType.forStack(stack);
-            if (type == WeaponType.BOW) continue; // bow is selected separately
-            if (isUnwantedTool(stack)) continue;   // never fight with a pickaxe/shovel/hoe/shears
-            boolean isSword = isSword(stack);
+            if (type == WeaponType.BOW) continue; // 弓单独选
+            int rank;
+            if (isSword(stack)) {
+                rank = 0;
+            } else if (isAxe(stack)) {
+                rank = 1;
+            } else if (isPickaxe(stack)) {
+                rank = 2;
+            } else {
+                rank = 3;
+            }
             double d = attackDamage(stack);
-            // a velocity weapon wins outright when we want one (and beats a tie), regardless of base dmg
-            if (type == WeaponType.VELOCITY_SCALED && wantVelocity) {
-                if (best < 0 || bestType != WeaponType.VELOCITY_SCALED || d > bestDmg) {
-                    best = i; bestDmg = d; bestType = type; bestIsSword = isSword;
-                }
-                continue;
-            }
-            if (bestType == WeaponType.VELOCITY_SCALED && wantVelocity) continue; // keep the velocity weapon
-            // a sword always beats a non-sword, even an axe with nominally higher attack damage
-            if (isSword && !bestIsSword) {
-                best = i; bestDmg = d; bestType = type; bestIsSword = true;
-                continue;
-            }
-            if (!isSword && bestIsSword) continue;
-            if (d > bestDmg) {
-                bestDmg = d; best = i; bestType = type; bestIsSword = isSword;
+            if (rank < bestRank || (rank == bestRank && d > bestDmg)) {
+                best = i;
+                bestRank = rank;
+                bestDmg = d;
+                bestType = type;
             }
         }
         if (best >= 0) {
@@ -1613,6 +1501,26 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         }
         Identifier key = BuiltInRegistries.ITEM.getKey(stack.getItem());
         return key != null && key.getPath().endsWith("_sword");
+    }
+
+    /** Is this an axe? 先看 minecraft:axes 标签；id 兜底时别把 "..._pickaxe" 误判成斧。 */
+    private static boolean isAxe(ItemStack stack) {
+        if (stack.is(ItemTags.AXES)) {
+            return true;
+        }
+        Identifier key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (key == null) return false;
+        String p = key.getPath();
+        return p.endsWith("_axe") && !p.endsWith("_pickaxe");
+    }
+
+    /** Is this a pickaxe? 先看 minecraft:pickaxes 标签，再兜底 c:tools/mining_tool 与 id 后缀。 */
+    private static boolean isPickaxe(ItemStack stack) {
+        if (stack.is(ItemTags.PICKAXES) || stack.is(C_MINING_TOOLS)) {
+            return true;
+        }
+        Identifier key = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        return key != null && key.getPath().endsWith("_pickaxe");
     }
 
     /**
