@@ -49,6 +49,10 @@ public final class FallRescueBehavior extends Behavior {
     private boolean rescuing = false;
     private RescueMethod method = RescueMethod.NONE;
     private ItemStack originalChestplate = null;
+    // 落地后延迟若干 tick 再换回胸甲：滑翔中/刚落地的 windowClick 会被服务端拒绝，
+    // 导致物品错位或胸甲换不回来
+    private boolean needSwapBack = false;
+    private int swapBackDelay = 0;
 
     private enum RescueMethod {
         NONE, WATER_BUCKET, ELYTRA, ENDER_PEARL
@@ -72,13 +76,35 @@ public final class FallRescueBehavior extends Behavior {
             return;
         }
 
+        // ★ 落地后立刻停止滑翔。否则 isFallFlying() 卡在 true，玩家会锁成
+        //   FALL_FLYING 趴地姿势，即使换了胸甲也动不了。
+        //   另外把"滑翔中但水平速度几乎为零"也视为卡死，直接解锁。
+        boolean stuckGliding = player.isFallFlying()
+                && player.getDeltaMovement().horizontalDistanceSqr() < 1.0E-4;
+        if (player.onGround() || stuckGliding) {
+            if (player.isFallFlying()) {
+                player.setSharedFlag(7, false);
+            }
+            if (needSwapBack) {
+                if (swapBackDelay > 0) {
+                    swapBackDelay--;
+                } else {
+                    swapBackChestplate();
+                    needSwapBack = false;
+                    originalChestplate = null;
+                }
+            }
+        }
+
         boolean falling = !player.onGround() && player.fallDistance >= Baritone.settings().fallRescueThreshold.value
                 && player.getDeltaMovement().y < 0;
 
         if (!falling) {
             // landed or no longer falling
             if (rescuing && method == RescueMethod.ELYTRA && originalChestplate != null) {
-                swapBackChestplate();
+                // 延后几 tick 再换甲，等落地状态同步，否则 windowClick 会被服务端拒绝
+                needSwapBack = true;
+                swapBackDelay = 3;
             }
             reset();
             return;
@@ -169,6 +195,10 @@ public final class FallRescueBehavior extends Behavior {
         }
 
         if (!player.isFallFlying()) {
+            // 脚下 2 格内有固体说明马上要落地了，此时启动滑翔只会贴地卡成趴地姿势
+            if (hasGroundWithin(2)) {
+                return;
+            }
             // start gliding
             if (player.tryToStartFallFlying()) {
                 // glide forward, level pitch
@@ -178,6 +208,17 @@ public final class FallRescueBehavior extends Behavior {
             // keep gliding level
             baritone.getInputOverrideHandler().setInputForceState(Input.MOVE_FORWARD, true);
         }
+    }
+
+    private boolean hasGroundWithin(int range) {
+        BlockPos feet = ctx.playerFeet();
+        for (int dy = 1; dy <= range; dy++) {
+            BlockState state = ctx.world().getBlockState(feet.below(dy));
+            if (state.isSolid() && state.getFluidState().isEmpty()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void swapInElytra() {
@@ -282,7 +323,10 @@ public final class FallRescueBehavior extends Behavior {
     private void reset() {
         rescuing = false;
         method = RescueMethod.NONE;
-        originalChestplate = null;
+        // needSwapBack 时保留 originalChestplate，等落地延迟换甲用
+        if (!needSwapBack) {
+            originalChestplate = null;
+        }
         baritone.getInputOverrideHandler().clearAllKeys();
     }
 }
