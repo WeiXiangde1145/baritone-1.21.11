@@ -62,6 +62,8 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
     private GoalRunAway branchPointRunaway;
     private int desiredQuantity;
     private int tickCount;
+    /** 种子探矿：已经走到过的候选点，避免反复前往同一个地方 */
+    private final Set<BlockPos> seedVisited = new HashSet<>();
 
     public MineProcess(Baritone baritone) {
         super(baritone);
@@ -256,8 +258,13 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
     }
 
     /**
-     * 种子探矿模式的取点逻辑：不读取任何未加载区块，用世界种子 + 区块坐标
-     * 推算出目标矿石的候选位置；只剔除已加载区块里确实已经挖掉的点。
+     * 种子探矿模式的取点逻辑：不读取任何区块数据，用世界种子 + 区块坐标
+     * 推算出目标矿石的候选位置。
+     * <p>
+     * 关键点：这里**绝不**用 getBlockState 去验证候选点。客户端刚加载的区块
+     * 经常还没收到方块数据，读出来全是空气，如果据此判断"这不是矿"，就会在
+     * 玩家还没走到、还没看到之前把整批候选点删光，表现为"还没挖就说没矿"。
+     * 改为记录"玩家已经走到过的点"，只剔除这些。
      */
     private void rescanBySeed(BlockOptionalMetaLookup filter) {
         Long seed = SeedOrePredictor.parseSeed(Baritone.settings().mineSeedValue.value);
@@ -268,16 +275,22 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
         }
 
         BlockPos feet = ctx.playerFeet();
+
+        // 把玩家已经走到附近（4 格内）的候选点记为已完成，下次不再重复前往
+        if (knownOreLocations != null) {
+            for (BlockPos p : knownOreLocations) {
+                if (p.distSqr(feet) <= 16) {
+                    seedVisited.add(p);
+                }
+            }
+        }
+
         int radius = Math.max(1, Baritone.settings().mineSeedChunkRadius.value);
         List<BlockPos> locs = SeedOrePredictor.predictArea(seed, feet.getX() >> 4, feet.getZ() >> 4, radius, filter);
 
-        // 移除不可达的
+        // 移除已经去过 / 确认不可达的点
+        locs.removeIf(seedVisited::contains);
         locs.removeIf(blacklist::contains);
-
-        // 已加载区块里已经不再是目标方块的（说明挖过了），直接剔除，
-        // 否则预测是确定性的，会反复回到已经挖空的点。
-        locs.removeIf(pos -> ctx.world().hasChunk(pos.getX() >> 4, pos.getZ() >> 4)
-                && !filter.has(ctx.world().getBlockState(pos)));
 
         // 就近优先
         locs.sort(Comparator.comparingDouble(feet::distSqr));
@@ -289,9 +302,9 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
         }
 
         if (locs.isEmpty()) {
-            logDirect("种子探矿：附近已没有可挖的目标矿物，取消");
+            logDirect("种子探矿：半径 " + radius + " 区块内的候选点都去过了，取消");
             if (Baritone.settings().notificationOnMineFail.value) {
-                logNotification("种子探矿：附近已没有可挖的目标矿物", true);
+                logNotification("种子探矿：附近候选点已走完", true);
             }
             cancel();
             return;
@@ -567,6 +580,8 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
         this.desiredQuantity = quantity;
         this.knownOreLocations = new ArrayList<>();
         this.blacklist = new ArrayList<>();
+        // 每次重新开始挖矿都重置种子探矿的已访问记录
+        this.seedVisited.clear();
         this.branchPoint = null;
         this.branchPointRunaway = null;
         this.anticipatedDrops = new HashMap<>();
