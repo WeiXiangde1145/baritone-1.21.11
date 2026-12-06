@@ -1,11 +1,12 @@
 # This workflow will build a Java project with Gradle
 # For more information see: https://help.github.com/actions/language-and-framework-guides/building-and-testing-java-with-gradle
 
-name: Java CI with Gradle
+name: Fabric Build 1.21.11
 
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build:
@@ -26,8 +27,8 @@ jobs:
 
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
-      
-    - name: Build with Gradle (fabric only)
+
+    - name: Build fabric (1.21.11 only)
       run: |
         VER=$(git describe --always --tags --first-parent 2>/dev/null | cut -c2-)
         ./gradlew :fabric:build -Pavailable_loaders=fabric -Pmod_version="${VER:-1.21.11-custom}"
