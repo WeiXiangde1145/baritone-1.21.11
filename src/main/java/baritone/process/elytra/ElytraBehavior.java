@@ -89,6 +89,7 @@ public final class ElytraBehavior implements Helper {
      * Remaining cool-down ticks between firework usage
      */
     private int remainingFireworkTicks;
+    private CruisePhase cruisePhase = CruisePhase.NONE;
 
     /**
      * Remaining cool-down ticks after the player's position and rotation are reset by the server
@@ -617,6 +618,17 @@ public final class ElytraBehavior implements Helper {
             baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, true);
         }
 
+        // --- 巡航策略：先烟花爬升到巡航高度 → 空旷处 45° 俯冲 → 其余交给原求解器 ---
+        final Rotation cruise = this.cruiseOverride(solverContext);
+        if (cruise != null) {
+            baritone.getLookBehavior().updateTarget(cruise, false);
+            if (this.cruisePhase == CruisePhase.CLIMB) {
+                // 爬升阶段持续用烟花往上顶
+                this.tickUseFireworks(solverContext.start, solverContext.start, solverContext.boost.isBoosted(), true);
+            }
+            return;
+        }
+
         if (solution == null) {
             logVerbose("no solution");
             return;
@@ -790,6 +802,72 @@ public final class ElytraBehavior implements Helper {
             this.remainingFireworkTicks = 10;
             this.deployedFireworkLastTick = true;
         }
+    }
+
+    // --------------------------------------------------------- 巡航策略
+
+    /** 巡航阶段：NONE=交给原求解器，CLIMB=爬升到巡航高度，DIVE=45°俯冲加速。 */
+    private enum CruisePhase { NONE, CLIMB, DIVE }
+
+    /**
+     * 巡航策略，覆盖在原姿态求解器之上：
+     * <ol>
+     *   <li>低于 {@code elytraCruiseY} 巡航高度时抬头爬升，并持续放烟花往上顶；</li>
+     *   <li>到达巡航高度后，若下方空旷且水平速度低于 {@code elytraDiveSpeed}，按
+     *       {@code elytraDivePitch}（默认 45°）俯冲加速；</li>
+     *   <li>其它情况返回 null，交回原来的模拟求解器决定爬升/平飞/绕障。</li>
+     * </ol>
+     * 任何强制姿态都会先沿该方向打一条射线，撞墙就退回求解器，不会硬撞。
+     *
+     * @return 本 tick 要覆盖的姿态；null 表示使用原求解器结果
+     */
+    private Rotation cruiseOverride(final SolverContext context) {
+        this.cruisePhase = CruisePhase.NONE;
+        if (!Baritone.settings().elytraCruiseStrategy.value || this.landingMode) {
+            return null;
+        }
+        final NetherPath path = context.path;
+        if (path == null || path.isEmpty()) {
+            return null;
+        }
+        final Vec3 start = context.start;
+        final int near = context.playerNear;
+        final Vec3 next = path.getVec(Math.min(near + 2, path.size() - 1));
+        final float yaw = RotationUtils.calcRotationFromVec3d(start, next, ctx.playerRotations()).getYaw();
+
+        final double cruiseY = Baritone.settings().elytraCruiseY.value;
+        final Vec3 motion = ctx.player().getDeltaMovement();
+        final double speed = Math.sqrt(motion.x * motion.x + motion.z * motion.z);
+        final boolean openBelow = this.clearView(ctx.playerHead(), ctx.playerHead().add(0, -32, 0), context.ignoreLava);
+
+        final CruisePhase phase;
+        final float pitch;
+        if (start.y < cruiseY - 3) {
+            phase = CruisePhase.CLIMB;
+            pitch = (float) Baritone.settings().elytraClimbPitch.value;
+        } else if (openBelow && speed < Baritone.settings().elytraDiveSpeed.value) {
+            phase = CruisePhase.DIVE;
+            pitch = (float) Baritone.settings().elytraDivePitch.value;
+        } else {
+            return null;
+        }
+
+        if (!this.directionClear(yaw, pitch, context.ignoreLava)) {
+            // 想飞的方向前面有东西：退成水平，再不行就交回求解器
+            if (!this.directionClear(yaw, 0.0F, context.ignoreLava)) {
+                return null;
+            }
+            return new Rotation(yaw, 0.0F);
+        }
+        this.cruisePhase = phase;
+        return new Rotation(yaw, pitch);
+    }
+
+    /** 沿 yaw/pitch 前方约 10 格是否无遮挡。 */
+    private boolean directionClear(final float yaw, final float pitch, final boolean ignoreLava) {
+        final Vec3 start = ctx.playerHead();
+        final Vec3 dir = RotationUtils.calcLookDirectionFromRotation(new Rotation(yaw, pitch));
+        return this.clearView(start, start.add(dir.scale(10.0)), ignoreLava);
     }
 
     private final class SolverContext {

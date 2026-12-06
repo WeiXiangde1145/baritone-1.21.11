@@ -1626,6 +1626,27 @@ public final class Settings {
      * computationally more expensive.
      */
     public final Setting<Integer> elytraPitchRange = new Setting<>(25);
+    /**
+     * 巡航策略：先用烟花飞到 elytraCruiseY 巡航高度，遇到空旷地形按 elytraDivePitch 俯冲加速，
+     * 其余交回原来的姿态求解器。关闭则恢复旧的纯求解器行为。
+     */
+    public final Setting<Boolean> elytraCruiseStrategy = new Setting<>(true);
+    /**
+     * 巡航高度（绝对 Y，下界建议 90-120）。低于它时抬头 + 放烟花爬升。
+     */
+    public final Setting<Integer> elytraCruiseY = new Setting<>(100);
+    /**
+     * 爬升时的俯仰角（负数=抬头）。
+     */
+    public final Setting<Double> elytraClimbPitch = new Setting<>(-30.0);
+    /**
+     * 俯冲加速时的俯仰角（正数=低头，45 即 45°）。
+     */
+    public final Setting<Double> elytraDivePitch = new Setting<>(45.0);
+    /**
+     * 水平速度低于这个值（格/tick）才进入俯冲加速，避免一直低头俯冲。
+     */
+    public final Setting<Double> elytraDiveSpeed = new Setting<>(1.2);
 
     /**
      * The minimum speed that the player can drop to (in blocks/tick) before a firework is automatically deployed.
