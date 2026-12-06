@@ -835,7 +835,9 @@ public final class ElytraBehavior implements Helper {
         final Vec3 next = path.getVec(Math.min(near + 2, path.size() - 1));
         final float yaw = RotationUtils.calcRotationFromVec3d(start, next, ctx.playerRotations()).getYaw();
 
-        final double cruiseY = Baritone.settings().elytraCruiseY.value;
+        // 巡航高度会收敛到当前维度上限之下，避免下界（上限 128）设 240 时一直想往上撞
+        final double dimTop = ctx.world().dimensionType().minY() + ctx.world().dimensionType().height() - 10;
+        final double cruiseY = Math.min(Baritone.settings().elytraCruiseY.value, dimTop);
         final Vec3 motion = ctx.player().getDeltaMovement();
         final double speed = Math.sqrt(motion.x * motion.x + motion.z * motion.z);
         final boolean openBelow = this.clearView(ctx.playerHead(), ctx.playerHead().add(0, -32, 0), context.ignoreLava);

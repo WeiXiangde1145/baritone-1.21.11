@@ -1641,9 +1641,10 @@ public final class Settings {
      */
     public final Setting<Boolean> elytraCruiseStrategy = new Setting<>(true);
     /**
-     * 巡航高度（绝对 Y，下界建议 90-120）。低于它时抬头 + 放烟花爬升。
+     * 巡航高度（绝对 Y，主世界默认 240）。低于它时抬头 + 放烟花爬升。
+     * 会自动收敛到当前维度上限之下（下界上限 128，设太大也不会撞天花板）。
      */
-    public final Setting<Integer> elytraCruiseY = new Setting<>(100);
+    public final Setting<Integer> elytraCruiseY = new Setting<>(240);
     /**
      * 爬升时的俯仰角（负数=抬头）。
      */
