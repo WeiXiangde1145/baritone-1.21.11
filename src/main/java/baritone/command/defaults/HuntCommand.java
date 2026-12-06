@@ -25,12 +25,27 @@ import baritone.api.command.argument.IArgConsumer;
 import baritone.api.command.exception.CommandException;
 import baritone.api.command.helpers.TabCompleteHelper;
 import baritone.api.process.AutoDefendMode;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.stream.Stream;
+
+import static baritone.api.command.IBaritoneChatControl.FORCE_COMMAND_PREFIX;
 
 /**
  * Drives the combat process: {@code #hunt zombie}, {@code #hunt nearest}, {@code #hunt all},
@@ -51,6 +66,14 @@ public class HuntCommand extends Command {
             arg = args.getString();
         } else {
             arg = HuntKeyword.NEAREST.name().toLowerCase(Locale.US);
+        }
+        if (arg.equalsIgnoreCase("scan") || arg.equalsIgnoreCase("sence")
+                || arg.equalsIgnoreCase("sense") || arg.equals("扫描")) {
+            scanNearby();
+            return;
+        }
+        if (arg.equalsIgnoreCase("all") && args.hasAny()) {
+            arg = "all " + args.getString();
         }
         if (arg.equalsIgnoreCase(HuntKeyword.STOP.name())) {
             baritone.getCombatProcess().stop();
@@ -91,6 +114,53 @@ public class HuntCommand extends Command {
             return;
         }
         baritone.getCombatProcess().hunt(arg);
+    }
+
+    /** 扫描周围 128 格内的实体种类，每种只列一次，点击即 #hunt all <种类> 攻击。 */
+    private void scanNearby() {
+        var player = baritone.getPlayerContext().player();
+        if (player == null) {
+            logDirect("没有玩家上下文");
+            return;
+        }
+        final double R = 128.0;
+        Map<EntityType<?>, Integer> counts = new HashMap<>();
+        Map<EntityType<?>, Double> nearest = new HashMap<>();
+        for (Entity e : baritone.getPlayerContext().entitiesStream().toList()) {
+            if (!(e instanceof LivingEntity) || e == player || !e.isAlive() || e.isRemoved()) {
+                continue;
+            }
+            double d2 = e.distanceToSqr(player);
+            if (d2 > R * R) {
+                continue;
+            }
+            EntityType<?> t = e.getType();
+            counts.merge(t, 1, Integer::sum);
+            nearest.merge(t, d2, Math::min);
+        }
+        if (counts.isEmpty()) {
+            logDirect("附近 " + (int) R + " 格内没有实体");
+            return;
+        }
+        List<EntityType<?>> list = new ArrayList<>(counts.keySet());
+        list.sort(Comparator.<EntityType<?>>comparingInt(t -> -counts.get(t))
+                .thenComparingDouble(t -> nearest.get(t)));
+        logDirect("附近 " + (int) R + " 格内的实体种类（点击某行 = #hunt all <种类>）：");
+        int shown = 0;
+        for (EntityType<?> t : list) {
+            if (shown++ >= 40) {
+                break;
+            }
+            Identifier key = BuiltInRegistries.ENTITY_TYPE.getKey(t);
+            String id = key == null ? t.toString() : key.toString();
+            String label = "[" + counts.get(t) + "] " + id;
+            MutableComponent c = Component.literal(label);
+            c.setStyle(c.getStyle()
+                    .withColor(ChatFormatting.AQUA)
+                    .withClickEvent(new ClickEvent.RunCommand(FORCE_COMMAND_PREFIX + "hunt all " + id))
+                    .withHoverEvent(new HoverEvent.ShowText(Component.literal("点击：#hunt all " + id))));
+            logDirect(c);
+        }
     }
 
     /** {@code on} maps to TASK for backward compatibility; {@code off}/{@code task}/{@code always} are direct. */
@@ -148,7 +218,9 @@ public class HuntCommand extends Command {
                 "    off    - never self-defend (combat only via #hunt).",
                 "    task   - self-defend only while another task is running (default-on behavior).",
                 "    always - self-defend the moment a hostile is near, even when idle.",
-                "> hunt bow [on|off] - Force bow usage at any range (for testing bow aim/draw)."
+                "> hunt bow [on|off] - Force bow usage at any range (for testing bow aim/draw).",
+                "> hunt all <种类> - 攻击周围该种类所有生物（如 hunt all zombie / hunt all 僵尸）",
+                "> hunt scan - 扫描周围128格实体种类（可点击直接 hunt all）"
         );
     }
 

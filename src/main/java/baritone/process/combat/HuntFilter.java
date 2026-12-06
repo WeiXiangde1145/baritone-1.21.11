@@ -76,6 +76,16 @@ public sealed interface HuntFilter {
         @Override public String describe() { return "all hostiles"; }
     }
 
+    /** 指定种类的所有实例（攻击周围该种类的所有生物，不限敌对，如 #hunt all zombie）。 */
+    record AllOfType(EntityType<?> type) implements HuntFilter {
+        @Override public Predicate<Entity> predicate() {
+            return e -> e.getType() == type && e instanceof LivingEntity;
+        }
+        @Override public String describe() {
+            return "all " + BuiltInRegistries.ENTITY_TYPE.getKey(type);
+        }
+    }
+
     // ------------------------------------------------------------ parsing
 
     /**
@@ -134,27 +144,31 @@ public sealed interface HuntFilter {
         String s = arg.trim().toLowerCase(Locale.ROOT);
         if (s.isEmpty() || s.equals("nearest")) return Optional.of(new Nearest());
         if (s.equals("all")) return Optional.of(new All());
+        return resolveType(s).map(t -> (HuntFilter) new ByType(t));
+    }
 
-        // 中文别名
+    /** #hunt all <种类>：解析种类并返回“该种类全部”的过滤器。 */
+    static Optional<HuntFilter> parseAllOfType(String name) {
+        return resolveType(name).map(t -> (HuntFilter) new AllOfType(t));
+    }
+
+    /** 把名字（注册名/中文别名/不完整名）解析成 EntityType。 */
+    static Optional<EntityType<?>> resolveType(String name) {
+        String s = name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
+        if (s.isEmpty()) return Optional.empty();
         String alias = ZH_ALIASES.get(s);
         if (alias != null) {
             s = alias;
         }
-
-        // accept "zombie" or "minecraft:zombie"
         Identifier id = s.contains(":")
                 ? Identifier.tryParse(s)
                 : Identifier.fromNamespaceAndPath("minecraft", s);
         if (id == null) return Optional.empty();
-
-        // 1) 精确匹配
         Optional<EntityType<?>> exact = BuiltInRegistries.ENTITY_TYPE.getOptional(
                 ResourceKey.create(Registries.ENTITY_TYPE, id));
         if (exact.isPresent()) {
-            return Optional.of(new ByType(exact.get()));
+            return exact;
         }
-
-        // 2) 包含匹配（补全不完整的名字，比如 zomb / skel）
         String path = id.getPath();
         return BuiltInRegistries.ENTITY_TYPE.stream()
                 .filter(t -> {
@@ -163,7 +177,6 @@ public sealed interface HuntFilter {
                             && key.getNamespace().equals(id.getNamespace())
                             && key.getPath().contains(path);
                 })
-                .findFirst()
-                .map(t -> (HuntFilter) new ByType(t));
+                .findFirst();
     }
 }

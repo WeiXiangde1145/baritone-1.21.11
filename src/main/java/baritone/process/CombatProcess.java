@@ -216,7 +216,13 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             logDirect("Combat is disabled (combatEnabled = false).");
             return;
         }
-        Optional<HuntFilter> f = HuntFilter.parse(arg);
+        String a = arg == null ? "" : arg.trim();
+        Optional<HuntFilter> f;
+        if (a.regionMatches(true, 0, "all ", 0, 4)) {
+            f = HuntFilter.parseAllOfType(a.substring(4).trim());
+        } else {
+            f = HuntFilter.parse(a);
+        }
         if (f.isEmpty()) {
             if (isActive()) {
                 stop();
