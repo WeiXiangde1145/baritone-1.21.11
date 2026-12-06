@@ -807,10 +807,24 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         if (!canLandHit(target)) {
             return; // 目标还在无敌帧，这一刀会被服务端吞掉
         }
-        ctx.minecraft().gameMode.attack(player, target);
+        doAttack(player, target);
         cooldown = (int) Math.ceil(player.getCurrentItemAttackStrengthDelay()) + 1;
         meleeShieldStreak = 0; // we exploited a cooldown window 鈥?reset the hold-too-long failsafe
         setState(State.RECOVER);
+    }
+
+    /**
+     * 真正的出手：先挥手，再攻击。
+     * <p>
+     * 原版 {@code Minecraft.startAttack()} 就是这两步 —— 先 {@code player.swing()} 发
+     * {@code ServerboundSwingPacket}，再 {@code gameMode.attack()} 发
+     * {@code ServerboundInteractPacket}。之前只调了 attack，挥手包从未发出，于是：
+     * 本地第一人称有挥剑动画、有音效，但别的玩家看不到挥手，服务端/反作弊认为
+     * "没有挥手就造成伤害"，直接把这次攻击丢掉 —— 表现就是打不出伤害。
+     */
+    private void doAttack(Player player, LivingEntity victim) {
+        player.swing(InteractionHand.MAIN_HAND);
+        ctx.minecraft().gameMode.attack(player, victim);
     }
 
     /**
@@ -927,7 +941,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         if (!canLandHit(target)) {
             return; // 目标还在无敌帧，这一刀会被服务端吞掉
         }
-        ctx.minecraft().gameMode.attack(player, target);
+        doAttack(player, target);
         cooldown = (int) Math.ceil(player.getCurrentItemAttackStrengthDelay()) + 1;
         meleeShieldStreak = 0; // we exploited a cooldown window 鈥?reset the hold-too-long failsafe
         setState(State.RECOVER);
@@ -973,7 +987,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             if (!canLandHit(below)) {
                 return true; // 还在无敌帧，等下一 tick
             }
-            ctx.minecraft().gameMode.attack(player, below);
+            doAttack(player, below);
             cooldown = (int) Math.ceil(player.getCurrentItemAttackStrengthDelay()) + 1;
             baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, false);
             setState(State.RECOVER);

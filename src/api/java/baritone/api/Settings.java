@@ -1279,7 +1279,7 @@ public final class Settings {
      * 允许隔着方块直接攻击（出手前不做视线检查）。开启后只要目标在交互距离内就能打到墙后；
      * 目标选取也允许锁定近处(3格内)看不见的实体。注意部分服务器反作弊会拦穿墙攻击。
      */
-    public final Setting<Boolean> combatThroughWalls = new Setting<>(true);
+    public final Setting<Boolean> combatThroughWalls = new Setting<>(false);
     /**
      * 仅在目标是玩家(PvP)时生效：W-tap 控距——命中后主动拉开逼对方挥空，冷却好了再贴脸补刀。
      */
