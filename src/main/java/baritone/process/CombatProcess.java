@@ -221,7 +221,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             if (isActive()) {
                 stop();
             }
-            logDirect("Unknown mob: " + arg + "  (try a name like zombie, or 'nearest' / 'all')");
+            logDirect("Unknown mob: " + arg + "  (可用 zombie / 僵尸 / minecraft:zombie，或 nearest / all；Tab 可补全)");
             return;
         }
         this.filter = f.get();
@@ -1357,8 +1357,9 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
                 .filter(e -> e instanceof LivingEntity && e.isAlive() && !e.isRemoved() && e != player)
                 .filter(e -> filter.predicate().test(e))
                 .filter(e -> e.distanceToSqr(player) <= SCAN_RANGE * SCAN_RANGE)
-                // 远处的目标要求真的看得见，避免锁定客户端根本没渲染的实体（看着像在打空气）
-                .filter(e -> e.distanceToSqr(player) <= 64.0 || player.hasLineOfSight(e))
+                // 必须真的看得见；只有贴脸(4格内且高度差不多)才允许隔墙，避免锁到洞穴里/高空的"空气"
+                .filter(e -> player.hasLineOfSight(e)
+                        || (e.distanceToSqr(player) <= 16.0 && Math.abs(e.getY() - player.getY()) <= 2.5))
                 .map(e -> (LivingEntity) e)
                 // priority: hostile first, then lowest HP, then nearest
                 .min(Comparator
