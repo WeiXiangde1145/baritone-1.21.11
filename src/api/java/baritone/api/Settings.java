@@ -1281,6 +1281,14 @@ public final class Settings {
      */
     public final Setting<Boolean> combatThroughWalls = new Setting<>(true);
     /**
+     * 仅在目标是玩家(PvP)时生效：W-tap 控距——命中后主动拉开逼对方挥空，冷却好了再贴脸补刀。
+     */
+    public final Setting<Boolean> combatPvpWtap = new Setting<>(true);
+    /**
+     * 仅在目标是玩家(PvP)时生效：攻击选择——对方正在挥击时不抢刀，等其挥空/冷却窗口再打。
+     */
+    public final Setting<Boolean> combatPvpAttackSelect = new Setting<>(true);
+    /**
      * 输出语言：en=英文，zh=中文。只翻译聊天/提示文本，命令本身仍用英文。用 #language 切换。
      */
     public final Setting<String> language = new Setting<>("en");

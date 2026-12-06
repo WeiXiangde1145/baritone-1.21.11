@@ -787,6 +787,12 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             setState(State.APPROACH);
             return;
         }
+        // PvP 攻击选择：对手正在挥击时先不抢刀，等他挥空/冷却窗口再打
+        if (target instanceof Player opp
+                && Baritone.settings().combatPvpAttackSelect.value
+                && (opp.swinging || opp.attackAnim > 0.1f)) {
+            return;
+        }
         if (Baritone.settings().combatDebugHits.value) {
             logDirect(String.format("hit dist=%.2f charge=%.2f hurtTime=%d hp=%.1f",
                     player.distanceTo(target), player.getAttackStrengthScale(0.5f),
@@ -1042,6 +1048,19 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
                 setState(State.STRIKE);
                 strikeJitter = jitter(0, 2);
             }
+            return;
+        }
+
+        // PvP W-tap（仅目标为玩家、手持近战武器）：命中后主动拉开逼对方挥空，冷却好了再贴脸补刀
+        if (target instanceof Player && Baritone.settings().combatPvpWtap.value
+                && weaponType == WeaponType.MELEE) {
+            if (cooldown > 0) {
+                aim(target);
+                backOff(meleeKiteRange() + 0.6);
+                return;
+            }
+            setState(State.STRIKE);
+            strikeJitter = 0;
             return;
         }
 
