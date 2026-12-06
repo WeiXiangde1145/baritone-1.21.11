@@ -47,6 +47,11 @@ public final class FallRescueBehavior extends Behavior {
 
     // state machine
     private boolean rescuing = false;
+
+    /** 是否正在自救（供自动吃等让路）。 */
+    public boolean isRescuing() {
+        return rescuing;
+    }
     private RescueMethod method = RescueMethod.NONE;
     private ItemStack originalChestplate = null;
     // 落地后延迟若干 tick 再换回胸甲：滑翔中/刚落地的 windowClick 会被服务端拒绝，
