@@ -844,10 +844,10 @@ public final class ElytraBehavior implements Helper {
         final float pitch;
         if (start.y < cruiseY - 3) {
             phase = CruisePhase.CLIMB;
-            pitch = (float) Baritone.settings().elytraClimbPitch.value;
+            pitch = Baritone.settings().elytraClimbPitch.value.floatValue();
         } else if (openBelow && speed < Baritone.settings().elytraDiveSpeed.value) {
             phase = CruisePhase.DIVE;
-            pitch = (float) Baritone.settings().elytraDivePitch.value;
+            pitch = Baritone.settings().elytraDivePitch.value.floatValue();
         } else {
             return null;
         }
