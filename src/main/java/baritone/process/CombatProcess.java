@@ -670,6 +670,12 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         Player player = ctx.player();
         double dist = player.distanceTo(target);
 
+        // 关闭穿墙时只打看得见的：看不见就别追（追会为了到达而挖方块），直接换目标
+        if (!Baritone.settings().combatThroughWalls.value && !player.hasLineOfSight(target)) {
+            onTargetLost();
+            return;
+        }
+
         aim(target);
 
         // ranged option: if we can bow and the target is out of melee reach, shoot instead of close.
@@ -1359,13 +1365,12 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
                 .filter(e -> e.distanceToSqr(player) <= SCAN_RANGE * SCAN_RANGE)
                 // 必须真的看得见；只有贴脸(4格内且高度差不多)才允许隔墙，避免锁到洞穴里/高空的"空气"
                 .filter(e -> {
-                    if (player.hasLineOfSight(e)) {
-                        return true;
-                    }
                     if (Baritone.settings().combatThroughWalls.value) {
-                        return e.distanceToSqr(player) <= 9.0; // 3 格内：墙后也能锁、能打
+                        // 穿墙模式：看得见直接锁，3 格内的墙后目标也锁
+                        return player.hasLineOfSight(e) || e.distanceToSqr(player) <= 9.0;
                     }
-                    return e.distanceToSqr(player) <= 16.0 && Math.abs(e.getY() - player.getY()) <= 2.5;
+                    // 非穿墙模式：只锁看得见的，避免追着墙后的目标挖方块
+                    return player.hasLineOfSight(e);
                 })
                 .map(e -> (LivingEntity) e)
                 // priority: hostile first, then lowest HP, then nearest
