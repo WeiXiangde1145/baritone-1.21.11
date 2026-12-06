@@ -1271,6 +1271,10 @@ public final class Settings {
      * 关闭则直接对准、每个可用 tick 都出手。
      */
     public final Setting<Boolean> combatHumanizeAim = new Setting<>(true);
+    /**
+     * 调试：每次近战出手前把 距离/蓄力/目标无敌帧/血量 打到聊天栏，用来排查"挥剑没伤害"。
+     */
+    public final Setting<Boolean> combatDebugHits = new Setting<>(false);
 
     /**
      * 搜索目标的最长时间（秒），超过就放弃这次 hunt。

@@ -781,8 +781,16 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             setState(State.APPROACH);
             return;
         }
+        if (Baritone.settings().combatDebugHits.value) {
+            logDirect(String.format("hit dist=%.2f charge=%.2f hurtTime=%d hp=%.1f",
+                    player.distanceTo(target), player.getAttackStrengthScale(0.5f),
+                    target.hurtTime, target.getHealth()));
+        }
+        if (!canLandHit(target)) {
+            return; // 目标还在无敌帧，这一刀会被服务端吞掉
+        }
         ctx.minecraft().gameMode.attack(player, target);
-        cooldown = (int) Math.max(4, player.getCurrentItemAttackStrengthDelay() / 2);
+        cooldown = (int) Math.ceil(player.getCurrentItemAttackStrengthDelay()) + 1;
         meleeShieldStreak = 0; // we exploited a cooldown window 鈥?reset the hold-too-long failsafe
         setState(State.RECOVER);
     }
@@ -893,8 +901,16 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             setState(State.APPROACH);
             return;
         }
+        if (Baritone.settings().combatDebugHits.value) {
+            logDirect(String.format("hit dist=%.2f charge=%.2f hurtTime=%d hp=%.1f",
+                    player.distanceTo(target), player.getAttackStrengthScale(0.5f),
+                    target.hurtTime, target.getHealth()));
+        }
+        if (!canLandHit(target)) {
+            return; // 目标还在无敌帧，这一刀会被服务端吞掉
+        }
         ctx.minecraft().gameMode.attack(player, target);
-        cooldown = (int) Math.max(4, player.getCurrentItemAttackStrengthDelay() / 2);
+        cooldown = (int) Math.ceil(player.getCurrentItemAttackStrengthDelay()) + 1;
         meleeShieldStreak = 0; // we exploited a cooldown window 鈥?reset the hold-too-long failsafe
         setState(State.RECOVER);
     }
@@ -936,8 +952,11 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
                 && player.fallDistance >= Baritone.settings().combatMaceSlamFall.value
                 && dist <= reach
                 && cooldown <= 0) {
+            if (!canLandHit(below)) {
+                return true; // 还在无敌帧，等下一 tick
+            }
             ctx.minecraft().gameMode.attack(player, below);
-            cooldown = (int) Math.max(4, player.getCurrentItemAttackStrengthDelay() / 2);
+            cooldown = (int) Math.ceil(player.getCurrentItemAttackStrengthDelay()) + 1;
             baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, false);
             setState(State.RECOVER);
             return true;
@@ -1435,6 +1454,16 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         if (away.lengthSqr() < 1.0e-4) return; // standing on the centroid; no direction to pick
         BlockPos retreatPos = BlockPos.containing(player.position().add(away.normalize().scale(distance)));
         moveGoal = new GoalNear(retreatPos, 1);
+    }
+
+    /**
+     * 目标是否已经过了受伤无敌帧。
+     * <p>
+     * 原版生物受伤后有约 10 tick 的免伤窗口，窗口内再攻击，服务端会直接把这次伤害吞掉
+     * （客户端照样有挥剑动画，所以看着像"打中了但没伤害"）。这里等 hurtTime 归零再出手。
+     */
+    private static boolean canLandHit(LivingEntity e) {
+        return e.hurtTime <= 0;
     }
 
     /** Alive, not removed, still in the world, and within pursue range. */
