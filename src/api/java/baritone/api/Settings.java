@@ -1280,6 +1280,10 @@ public final class Settings {
      * 目标选取也允许锁定近处(3格内)看不见的实体。注意部分服务器反作弊会拦穿墙攻击。
      */
     public final Setting<Boolean> combatThroughWalls = new Setting<>(true);
+    /**
+     * 输出语言：en=英文，zh=中文。只翻译聊天/提示文本，命令本身仍用英文。用 #language 切换。
+     */
+    public final Setting<String> language = new Setting<>("en");
 
     /**
      * 搜索目标的最长时间（秒），超过就放弃这次 hunt。
