@@ -1284,6 +1284,15 @@ public final class Settings {
      * 输出语言：en=英文，zh=中文。只翻译聊天/提示文本，命令本身仍用英文。用 #language 切换。
      */
     public final Setting<String> language = new Setting<>("en");
+    /**
+     * 中文模式下，本地词表没命中时是否联网翻译兜底（结果会缓存）。关闭则只翻本地词表。
+     */
+    public final Setting<Boolean> languageOnline = new Setting<>(true);
+    /**
+     * 在线翻译接口 URL 模板，%s 会替换成 URL 编码后的英文原文。
+     * 默认 MyMemory（免 key）；也可换成别的翻译服务（返回需含 translatedText 或 Google gtx 格式）。
+     */
+    public final Setting<String> languageApiUrl = new Setting<>("https://api.mymemory.translated.net/get?q=%s&langpair=en%7Czh-CN");
 
     /**
      * 搜索目标的最长时间（秒），超过就放弃这次 hunt。
