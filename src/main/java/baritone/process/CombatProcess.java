@@ -777,7 +777,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         double liveDist = player.distanceTo(target);
         if (!target.isAlive() || target.isRemoved()
                 || liveDist > meleeEngageRange()
-                || (liveDist > 2.0 && !player.hasLineOfSight(target))) {
+                || (!Baritone.settings().combatThroughWalls.value && liveDist > 2.0 && !player.hasLineOfSight(target))) {
             setState(State.APPROACH);
             return;
         }
@@ -897,7 +897,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         double liveDist = player.distanceTo(target);
         if (!target.isAlive() || target.isRemoved()
                 || liveDist > meleeEngageRange()
-                || (liveDist > 2.0 && !player.hasLineOfSight(target))) {
+                || (!Baritone.settings().combatThroughWalls.value && liveDist > 2.0 && !player.hasLineOfSight(target))) {
             setState(State.APPROACH);
             return;
         }
@@ -1358,8 +1358,15 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
                 .filter(e -> filter.predicate().test(e))
                 .filter(e -> e.distanceToSqr(player) <= SCAN_RANGE * SCAN_RANGE)
                 // 必须真的看得见；只有贴脸(4格内且高度差不多)才允许隔墙，避免锁到洞穴里/高空的"空气"
-                .filter(e -> player.hasLineOfSight(e)
-                        || (e.distanceToSqr(player) <= 16.0 && Math.abs(e.getY() - player.getY()) <= 2.5))
+                .filter(e -> {
+                    if (player.hasLineOfSight(e)) {
+                        return true;
+                    }
+                    if (Baritone.settings().combatThroughWalls.value) {
+                        return e.distanceToSqr(player) <= 9.0; // 3 格内：墙后也能锁、能打
+                    }
+                    return e.distanceToSqr(player) <= 16.0 && Math.abs(e.getY() - player.getY()) <= 2.5;
+                })
                 .map(e -> (LivingEntity) e)
                 // priority: hostile first, then lowest HP, then nearest
                 .min(Comparator

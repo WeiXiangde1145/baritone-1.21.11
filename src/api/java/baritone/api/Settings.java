@@ -1275,6 +1275,11 @@ public final class Settings {
      * 调试：每次近战出手前把 距离/蓄力/目标无敌帧/血量 打到聊天栏，用来排查"挥剑没伤害"。
      */
     public final Setting<Boolean> combatDebugHits = new Setting<>(false);
+    /**
+     * 允许隔着方块直接攻击（出手前不做视线检查）。开启后只要目标在交互距离内就能打到墙后；
+     * 目标选取也允许锁定近处(3格内)看不见的实体。注意部分服务器反作弊会拦穿墙攻击。
+     */
+    public final Setting<Boolean> combatThroughWalls = new Setting<>(true);
 
     /**
      * 搜索目标的最长时间（秒），超过就放弃这次 hunt。
