@@ -29,6 +29,7 @@ import baritone.api.process.PathingCommandType;
 import baritone.api.utils.Rotation;
 import baritone.api.utils.RotationUtils;
 import baritone.api.utils.input.Input;
+import baritone.process.combat.AntiCheatAim;
 import baritone.process.combat.CombatTags;
 import baritone.process.combat.HuntFilter;
 import baritone.process.combat.MobTactic;
@@ -794,7 +795,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             return;
         }
         // PvP 攻击选择：对手正在挥击时先不抢刀，等他挥空/冷却窗口再打
-        if (target instanceof Player opp
+        if (target instanceof LivingEntity opp
                 && Baritone.settings().combatPvpAttackSelect.value
                 && (opp.swinging || opp.attackAnim > 0.1f)) {
             return;
@@ -807,8 +808,11 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         if (!canLandHit(target)) {
             return; // 目标还在无敌帧，这一刀会被服务端吞掉
         }
+        if (!aimSettled(target)) {
+            return;
+        }
         doAttack(player, target);
-        cooldown = (int) Math.ceil(player.getCurrentItemAttackStrengthDelay()) + 1;
+        cooldown = attackCooldown(player);
         meleeShieldStreak = 0; // we exploited a cooldown window 鈥?reset the hold-too-long failsafe
         setState(State.RECOVER);
     }
@@ -941,8 +945,11 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         if (!canLandHit(target)) {
             return; // 目标还在无敌帧，这一刀会被服务端吞掉
         }
+        if (!aimSettled(target)) {
+            return;
+        }
         doAttack(player, target);
-        cooldown = (int) Math.ceil(player.getCurrentItemAttackStrengthDelay()) + 1;
+        cooldown = attackCooldown(player);
         meleeShieldStreak = 0; // we exploited a cooldown window 鈥?reset the hold-too-long failsafe
         setState(State.RECOVER);
     }
@@ -987,8 +994,11 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             if (!canLandHit(below)) {
                 return true; // 还在无敌帧，等下一 tick
             }
+            if (!aimSettled(below)) {
+                return true;
+            }
             doAttack(player, below);
-            cooldown = (int) Math.ceil(player.getCurrentItemAttackStrengthDelay()) + 1;
+            cooldown = attackCooldown(player);
             baritone.getInputOverrideHandler().setInputForceState(Input.JUMP, false);
             setState(State.RECOVER);
             return true;
@@ -1072,7 +1082,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
         }
 
         // PvP W-tap（仅目标为玩家、手持近战武器）：命中后主动拉开逼对方挥空，冷却好了再贴脸补刀
-        if (target instanceof Player && Baritone.settings().combatPvpWtap.value
+        if (Baritone.settings().combatPvpWtap.value
                 && weaponType == WeaponType.MELEE) {
             if (cooldown > 0) {
                 aim(target);
@@ -1310,18 +1320,34 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
     }
 
     private void aimAt(Vec3 point) {
-        // small random offset so the aim isn't pixel-locked (reads human, dodges anti-cheat heuristics)
         double ox = jitter(-0.1, 0.1);
         double oy = jitter(-0.1, 0.1);
         Vec3 p = point.add(ox, oy, 0);
-        Rotation rot = RotationUtils.calcRotationFromVec3d(ctx.playerHead(), p, ctx.playerRotations());
-        // blockInteract=true forces the rotation to actually apply (CLIENT-visible); re-issue every
-        // tick (LookBehavior clears its target each POST). ease=true runs the turn through the
-        // humanizeCamera easing layer so the bot eases onto the target instead of one-tick snapping
-        // 鈥?the "too quick turn like a real bot" fix. Melee attacks pass the entity by reference, so
-        // a briefly-lagging eased aim still connects; bow/ranged wait for the eased aim to converge
-        // before releasing (the strike gate reads the actual player rotation).
-        baritone.getLookBehavior().updateTarget(rot, true);
+        Rotation wanted = RotationUtils.calcRotationFromVec3d(ctx.playerHead(), p, ctx.playerRotations());
+        Rotation out = wanted;
+        if (Baritone.settings().combatAntiCheat.value) {
+            float gcd = AntiCheatAim.gcd(ctx.minecraft());
+            float maxStep = Baritone.settings().combatAimMaxStep.value.floatValue();
+            out = AntiCheatAim.step(ctx.playerRotations(), wanted, gcd, maxStep);
+        }
+        baritone.getLookBehavior().updateTarget(out, true);
+    }
+
+    private boolean aimSettled(LivingEntity e) {
+        if (!Baritone.settings().combatAntiCheat.value) {
+            return true;
+        }
+        Rotation wanted = RotationUtils.calcRotationFromVec3d(
+                ctx.playerHead(), e.getBoundingBox().getCenter(), ctx.playerRotations());
+        float tol = Baritone.settings().combatAimSettleAngle.value.floatValue();
+        return AntiCheatAim.isAimed(ctx.playerRotations(), wanted, tol);
+    }
+
+    /** 攻击冷却：原版蓄力时长 + 少量随机抖动，避免固定节拍被 autoclicker 检测认出。 */
+    private int attackCooldown(Player player) {
+        int jitter = Baritone.settings().combatClickJitter.value;
+        int extra = jitter > 0 ? ThreadLocalRandom.current().nextInt(jitter + 1) : 0;
+        return (int) Math.ceil(player.getCurrentItemAttackStrengthDelay()) + 1 + extra;
     }
 
     /** Step away from the target to a point `distance` blocks beyond it. */

@@ -98,7 +98,7 @@ public interface Helper {
      * @param message The message to display in the popup
      */
     default void logToast(String message) {
-        logToast(Helper.getPrefix(), Component.literal(Lang.tr(message)));
+        logToast(Helper.getPrefix(), Component.literal(message));
     }
 
     /**
@@ -118,7 +118,7 @@ public interface Helper {
      */
     default void logNotification(String message, boolean error) {
         if (BaritoneAPI.getSettings().desktopNotifications.value) {
-            logNotificationDirect(Lang.tr(message), error);
+            logNotificationDirect(message, error);
         }
     }
 
@@ -198,7 +198,7 @@ public interface Helper {
      */
     default void logDirect(String message, ChatFormatting color, boolean logAsToast) {
         Stream.of(message.split("\n")).forEach(line -> {
-            MutableComponent component = Component.literal(Lang.tr(line).replace("\t", "    "));
+            MutableComponent component = Component.literal(line.replace("\t", "    "));
             component.setStyle(component.getStyle().withColor(color));
             logDirect(logAsToast, component);
         });

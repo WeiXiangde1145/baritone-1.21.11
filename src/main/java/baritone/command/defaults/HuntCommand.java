@@ -189,6 +189,13 @@ public class HuntCommand extends Command {
                     .filterPrefix(args.peekString(1))
                     .stream();
         }
+        if (args.hasExactly(2) && args.peekString(0).equalsIgnoreCase(HuntKeyword.ALL.name())) {
+            return new TabCompleteHelper()
+                    .append(BuiltInRegistries.ENTITY_TYPE.stream().map(Object::toString))
+                    .filterPrefix(args.peekString(1))
+                    .sortAlphabetically()
+                    .stream();
+        }
         if (args.hasExactly(2) && args.peekString(0).equalsIgnoreCase(HuntKeyword.BOW.name())) {
             return new TabCompleteHelper()
                     .append("on", "off")
@@ -229,6 +236,7 @@ public class HuntCommand extends Command {
     private enum HuntKeyword {
         NEAREST,
         ALL,
+        SCAN,
         STOP,
         AUTODEFEND,
         BOW

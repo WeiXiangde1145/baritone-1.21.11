@@ -1271,6 +1271,31 @@ public final class Settings {
      * 关闭则直接对准、每个可用 tick 都出手。
      */
     public final Setting<Boolean> combatHumanizeAim = new Setting<>(true);
+
+    /**
+     * 反作弊兼容模式。开启后战斗视角按鼠标灵敏度的 GCD 网格量化、分 tick 缓动，
+     * 并在视角同步到服务端之后才出手，避免被 Grim/Vulcan/Matrix 一类反作弊
+     * 判定为 invalid rotation / aim snap 而丢弃攻击。
+     */
+    public final Setting<Boolean> combatAntiCheat = new Setting<>(true);
+
+    /**
+     * 反作弊模式下每 tick 允许的最大转角（度）。越小越像真人慢慢甩鼠标，
+     * 越大上手越快但越容易被 rotation 检测盯上。建议 15~35。
+     */
+    public final Setting<Double> combatAimMaxStep = new Setting<>(25.0);
+
+    /**
+     * 判定"已经对准目标"的角度容差（度）。视角进入这个范围才允许出手，
+     * 保证服务端收到的视角是朝向目标的。
+     */
+    public final Setting<Double> combatAimSettleAngle = new Setting<>(8.0);
+
+    /**
+     * 攻击间隔额外随机 tick 数（0~N）。固定节拍会被 autoclicker 检测认出，
+     * 每刀之间随机抖一下更像人手。
+     */
+    public final Setting<Integer> combatClickJitter = new Setting<>(2);
     /**
      * 调试：每次近战出手前把 距离/蓄力/目标无敌帧/血量 打到聊天栏，用来排查"挥剑没伤害"。
      */
@@ -1288,19 +1313,6 @@ public final class Settings {
      * 仅在目标是玩家(PvP)时生效：攻击选择——对方正在挥击时不抢刀，等其挥空/冷却窗口再打。
      */
     public final Setting<Boolean> combatPvpAttackSelect = new Setting<>(true);
-    /**
-     * 输出语言：en=英文，zh=中文。只翻译聊天/提示文本，命令本身仍用英文。用 #language 切换。
-     */
-    public final Setting<String> language = new Setting<>("en");
-    /**
-     * 中文模式下，本地词表没命中时是否联网翻译兜底（结果会缓存）。关闭则只翻本地词表。
-     */
-    public final Setting<Boolean> languageOnline = new Setting<>(true);
-    /**
-     * 在线翻译接口 URL 模板，%s 会替换成 URL 编码后的英文原文。
-     * 默认 MyMemory（免 key）；也可换成别的翻译服务（返回需含 translatedText 或 Google gtx 格式）。
-     */
-    public final Setting<String> languageApiUrl = new Setting<>("https://api.mymemory.translated.net/get?q=%s&langpair=en%7Czh-CN");
 
     /**
      * 搜索目标的最长时间（秒），超过就放弃这次 hunt。
