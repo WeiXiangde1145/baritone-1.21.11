@@ -178,6 +178,7 @@ public class HuntCommand extends Command {
         if (args.hasExactlyOne()) {
             return new TabCompleteHelper()
                     .append(HuntKeyword.class)
+                    .append("sence")
                     .append(BuiltInRegistries.ENTITY_TYPE.stream().map(Object::toString))
                     .filterPrefix(args.getString())
                     .sortAlphabetically()
