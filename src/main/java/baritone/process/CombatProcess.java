@@ -759,7 +759,9 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             // it's a no-op setSelectedSlot when we already hold it, so calling it each STRIKE tick
             // is cheap and safe. STRIKE is transient (one attack 鈫?RECOVER), so this runs ~once per
             // swing, not every tick of the fight.
-            equipBestWeapon();
+            if (!holdsMeleeWeapon(player)) {
+                equipBestWeapon();
+            }
         }
 
         if (weaponType == WeaponType.VELOCITY_SCALED
@@ -1028,7 +1030,7 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             if (!(e instanceof LivingEntity) || !e.isAlive() || e.isRemoved() || e == player) continue;
             if (!isHostile(e)) continue;
             double dy = player.getY() - e.getY();
-            if (dy < 0.5 || dy > maxDepth) continue; // 必须在明显下方
+            if (dy < 1.5 || dy > maxDepth) continue; // 必须在明显下方
             double dx = player.getX() - e.getX();
             double dz = player.getZ() - e.getZ();
             if (dx * dx + dz * dz > hr2) continue;
@@ -1622,9 +1624,29 @@ public final class CombatProcess extends BaritoneProcessHelper implements IComba
             }
         }
         if (best >= 0) {
+            // 粘性：手上已经握着剑/斧这类真正的武器就不再换槽。
+            // 换到不同物品会让 attackStrengthTicker 清零，
+            // 每 tick 来回换槽 = 刀永远蓄不满，打牛都要好几刀。
+            if (holdsMeleeWeapon(player)) {
+                weaponType = WeaponType.forStack(player.getMainHandItem());
+                return;
+            }
             player.getInventory().setSelectedSlot(best);
             weaponType = bestType;
         }
+    }
+
+    /**
+     * 手上是否已经握着可用的近战武器（剑/斧/重锤/三叉戟）。
+     * 用来避免每个 tick 都调 equipBestWeapon 换槽 —— 换槽会清空 attackStrengthTicker，
+     * 攻击蓄力永远不满，打牛都得三四刀。
+     */
+    private boolean holdsMeleeWeapon(Player player) {
+        if (player == null) return false;
+        ItemStack held = player.getMainHandItem();
+        if (held.isEmpty()) return false;
+        return isSword(held) || isAxe(held)
+                || held.is(Items.MACE) || held.is(Items.TRIDENT);
     }
 
     /** NeoForge convention tag for mining tools (pickaxes, and modded drills etc.). */
