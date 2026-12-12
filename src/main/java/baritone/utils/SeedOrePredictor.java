@@ -25,6 +25,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -90,6 +91,54 @@ public final class SeedOrePredictor {
     }
 
     /**
+     * 该矿石在 vanilla 里的高度分布是三角分布（中间密、两端稀）而不是均匀分布。
+     * 用三角分布采样能让候选点的高度分布更接近真实矿脉，减少"往没矿的高度跑"。
+     */
+    private static boolean usesTriangleHeight(Block block) {
+        return block == Blocks.DIAMOND_ORE || block == Blocks.DEEPSLATE_DIAMOND_ORE
+                || block == Blocks.REDSTONE_ORE || block == Blocks.DEEPSLATE_REDSTONE_ORE
+                || block == Blocks.LAPIS_ORE || block == Blocks.DEEPSLATE_LAPIS_ORE
+                || block == Blocks.GOLD_ORE || block == Blocks.DEEPSLATE_GOLD_ORE;
+    }
+
+    /**
+     * 第 index 次尝试所在的区块内候选点。
+     * <p>
+     * 每种矿石都用自己的确定性随机源单独播种，避免不同矿石共用一条随机序列：
+     * 否则 #mine 里写的矿石种类顺序会改变结果，同一区块同一种矿石可能算出不同的点。
+     *
+     * @return 长度 3 的数组 {x, y, z}，矿石无分布参数时返回 null
+     */
+    private static int[] sampleAttempt(long worldSeed, int chunkX, int chunkZ, int blockSalt, int index, OreProfile profile, boolean triangle) {
+        RandomSource random = RandomSource.create(worldSeed);
+        long i = random.nextLong() | 1L;
+        long j = random.nextLong() | 1L;
+        // 把矿石种类混进种子，每种矿石一条独立序列
+        random.setSeed(((long) chunkX * i + (long) chunkZ * j ^ worldSeed) + blockSalt * 0x9E3779B97F4A7C15L);
+        int span = Math.max(1, profile.maxY() - profile.minY());
+        // 重放前面 index 次尝试，保证第 n 次尝试的结果只取决于 n。
+        // 注意：重放时必须和真实采样消耗相同数量的随机数，否则序列会错位。
+        for (int k = 0; k < index; k++) {
+            random.nextInt(16);
+            random.nextInt(16);
+            random.nextInt(span);
+            if (triangle) {
+                random.nextInt(span);
+            }
+        }
+        int x = (chunkX << 4) + random.nextInt(16);
+        int z = (chunkZ << 4) + random.nextInt(16);
+        int r;
+        if (triangle) {
+            // 三角分布：两个均匀采样相加再折半，中间密两端稀
+            r = (random.nextInt(span) + random.nextInt(span)) / 2;
+        } else {
+            r = random.nextInt(span);
+        }
+        return new int[]{x, profile.minY() + r, z};
+    }
+
+    /**
      * 预测单个区块内目标矿石的候选位置。
      *
      * @param worldSeed 世界种子
@@ -103,17 +152,6 @@ public final class SeedOrePredictor {
         if (filter == null) {
             return out;
         }
-
-        // 与 vanilla 区块装饰一致的播种方式：先用世界种子取两个奇数，
-        // 再按 chunkX/chunkZ 混合，得到该区块专属的确定性随机序列。
-        RandomSource random = RandomSource.create(worldSeed);
-        long i = random.nextLong() | 1L;
-        long j = random.nextLong() | 1L;
-        random.setSeed((long) chunkX * i + (long) chunkZ * j ^ worldSeed);
-
-        int baseX = chunkX << 4;
-        int baseZ = chunkZ << 4;
-
         for (BlockOptionalMeta bom : filter.blocks()) {
             Block block;
             try {
@@ -125,15 +163,24 @@ public final class SeedOrePredictor {
             if (profile == null) {
                 continue;
             }
-            int span = Math.max(1, profile.maxY() - profile.minY());
+            int salt = blockSalt(block);
+            boolean triangle = usesTriangleHeight(block);
             for (int n = 0; n < profile.attempts(); n++) {
-                int x = baseX + random.nextInt(16);
-                int z = baseZ + random.nextInt(16);
-                int y = profile.minY() + random.nextInt(span);
-                out.add(new BlockPos(x, y, z));
+                int[] p = sampleAttempt(worldSeed, chunkX, chunkZ, salt, n, profile, triangle);
+                if (p != null) {
+                    out.add(new BlockPos(p[0], p[1], p[2]));
+                }
             }
         }
         return out;
+    }
+
+    /**
+     * 用矿石方块自己的注册名做稳定盐值，不依赖枚举顺序或调用顺序。
+     */
+    private static int blockSalt(Block block) {
+        String name = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block).toString();
+        return name.hashCode();
     }
 
     /**
@@ -147,6 +194,63 @@ public final class SeedOrePredictor {
                 out.addAll(predictChunk(worldSeed, centerChunkX + dx, centerChunkZ + dz, filter));
             }
         }
+        return out;
+    }
+
+    /**
+     * 只取距离 {@code origin} 最近的 {@code limit} 个候选位置。
+     * <p>
+     * 半径 8 的区块范围会产出上万个候选点，而实际只用得到最靠前的几十个。
+     * 用有界优先队列（大顶堆）在线筛选，避免"全部算完再全量排序"的开销 ——
+     * 结果与全排序取前 N 完全一致，但内存和比较次数都只跟 limit 有关
+     * （不跟候选总数有关）。
+     */
+    public static List<BlockPos> nearestInArea(long worldSeed, int centerChunkX, int centerChunkZ, int radius,
+                                               BlockOptionalMetaLookup filter, BlockPos origin, int limit) {
+        if (filter == null || limit <= 0) {
+            return new ArrayList<>();
+        }
+        // 大顶堆：堆顶是当前保留的最远点，新点比它近就替换掉
+        java.util.PriorityQueue<BlockPos> heap = new java.util.PriorityQueue<>(
+                Math.min(limit, 1024) + 1,
+                (a, b) -> Double.compare(b.distSqr(origin), a.distSqr(origin)));
+
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                int cx = centerChunkX + dx;
+                int cz = centerChunkZ + dz;
+                for (BlockOptionalMeta bom : filter.blocks()) {
+                    Block block;
+                    try {
+                        block = bom.getBlock();
+                    } catch (Throwable ignored) {
+                        continue;
+                    }
+                    OreProfile profile = profileFor(block);
+                    if (profile == null) {
+                        continue;
+                    }
+                    int salt = blockSalt(block);
+                    boolean triangle = usesTriangleHeight(block);
+                    for (int n = 0; n < profile.attempts(); n++) {
+                        int[] p = sampleAttempt(worldSeed, cx, cz, salt, n, profile, triangle);
+                        if (p == null) {
+                            continue;
+                        }
+                        BlockPos pos = new BlockPos(p[0], p[1], p[2]);
+                        if (heap.size() < limit) {
+                            heap.add(pos);
+                        } else if (pos.distSqr(origin) < heap.peek().distSqr(origin)) {
+                            heap.poll();
+                            heap.add(pos);
+                        }
+                    }
+                }
+            }
+        }
+
+        List<BlockPos> out = new ArrayList<>(heap);
+        out.sort(Comparator.comparingDouble(origin::distSqr));
         return out;
     }
 

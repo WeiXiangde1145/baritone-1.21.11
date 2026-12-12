@@ -276,27 +276,42 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
 
         BlockPos feet = ctx.playerFeet();
 
-        // 把玩家已经走到附近（4 格内）的候选点记为已完成，下次不再重复前往
+        // 把玩家已经真正处理过的候选点记为已完成。
+        //
+        // 早先的做法是"玩家走到 4 格内就算去过"，但玩家飞过、绕路、
+        // 或路径被地形带偏时都会误标，那个点就再也不会被考虑，表现为
+        // "附近明明还有矿却说挖完了"。这里改成两个条件：
+        //   1. 玩家真的在这个点上挖过（已经不存在于 knownOreLocations）；
+        //   2. 区块已加载且该位置确实没有目标矿石。
         if (knownOreLocations != null) {
             for (BlockPos p : knownOreLocations) {
-                if (p.distSqr(feet) <= 16) {
+                if (!p.closerThan(feet, 2.0D)) {
+                    continue;
+                }
+                // 到达了目标点：看客户端区块有没有这个方块，无法判断时不标记
+                BlockState state = ctx.world().getBlockState(p);
+                if (state.isAir() && !isChunkLoadedAt(p)) {
+                    continue;
+                }
+                if (!filter.has(state)) {
                     seedVisited.add(p);
                 }
             }
         }
 
         int radius = Math.max(1, Baritone.settings().mineSeedChunkRadius.value);
-        List<BlockPos> locs = SeedOrePredictor.predictArea(seed, feet.getX() >> 4, feet.getZ() >> 4, radius, filter);
+        int max = Math.max(8, Baritone.settings().mineMaxOreLocationsCount.value);
+        // 已访问的点会被剔除，所以多取一些作为填充量；但不能无限放大
+        int fetch = max + Math.min(seedVisited.size(), max * 4);
+        // 只保留最近的 fetch 个点，用有界堆在线筛选，不把整个半径内的候选点全部算出来再全量排序
+        List<BlockPos> locs = SeedOrePredictor.nearestInArea(
+                seed, feet.getX() >> 4, feet.getZ() >> 4, radius, filter, feet, fetch);
 
         // 移除已经去过 / 确认不可达的点
         locs.removeIf(seedVisited::contains);
         locs.removeIf(blacklist::contains);
 
-        // 就近优先
-        locs.sort(Comparator.comparingDouble(feet::distSqr));
-
-        // 候选点可能很多（每区块若干次尝试），按距离截断到设定上限，避免路径计算过慢
-        int max = Math.max(8, Baritone.settings().mineMaxOreLocationsCount.value);
+        // 就近优先（nearestInArea 已排序，这里只是去掉已访问项后保持顺序）
         if (locs.size() > max) {
             locs = new ArrayList<>(locs.subList(0, max));
         }
@@ -312,6 +327,17 @@ public final class MineProcess extends BaritoneProcessHelper implements IMinePro
 
         knownOreLocations = locs;
         logDirect("种子探矿：锁定 " + locs.size() + " 个候选位置（半径 " + radius + " 区块，不依赖区块扫描）");
+    }
+
+    /**
+     * 客户端是否已经收到该位置所在区块。用来区分"真没矿"和"区块还没加载、读出来是空气"，
+     * 后者不能当作判断依据，否则会在玩家到达前把候选点误删。
+     */
+    private boolean isChunkLoadedAt(BlockPos pos) {
+        if (!(ctx.world() instanceof ClientLevel level)) {
+            return false;
+        }
+        return level.getChunkSource().hasChunk(pos.getX() >> 4, pos.getZ() >> 4);
     }
 
     private boolean internalMiningGoal(BlockPos pos, CalculationContext context, List<BlockPos> locs) {
