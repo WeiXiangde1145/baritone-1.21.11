@@ -74,6 +74,7 @@ public class Baritone implements IBaritone {
     private final CombatBehavior combatBehavior;
     private final FindElytraBehavior findElytraBehavior;
     private final FallRescueBehavior fallRescueBehavior;
+    private final JumpResetBehavior jumpResetBehavior;
 
     private final FollowProcess followProcess;
     private final MineProcess mineProcess;
@@ -117,6 +118,7 @@ public class Baritone implements IBaritone {
             this.inputOverrideHandler = this.registerBehavior(InputOverrideHandler::new);
             this.registerBehavior(WaypointBehavior::new);
             this.fallRescueBehavior = this.registerBehavior(FallRescueBehavior::new);
+        this.jumpResetBehavior = this.registerBehavior(JumpResetBehavior::new);
             // 旧战斗 Behavior 只构造、不再注册：战斗完全交给 CombatProcess（#hunt / 自动防御）。
             // 保留实例是为了 getCombatBehavior() 的兼容性，它不会再监听任何事件。
             this.combatBehavior = new CombatBehavior(this);

@@ -166,6 +166,23 @@ public final class Settings {
     public final Setting<Double> fallRescueThreshold = new Setting<>(4.0);
 
     /**
+     * Jump Reset：受到击退伤害的瞬间起跳，用跳跃动量抵消一部分水平击退，
+     * 让角色更快恢复控制。只在 Baritone 有任务在跑时生效。
+     */
+    public final Setting<Boolean> jumpResetEnabled = new Setting<>(true);
+
+    /**
+     * Jump Reset 每次按住跳跃键的 tick 数。1 tick 就足够触发一次起跳，
+     * 2 tick 更稳一点（防止那一 tick 被别的输入覆盖）。
+     */
+    public final Setting<Integer> jumpResetTicks = new Setting<>(2);
+
+    /**
+     * Jump Reset 触发后的冷却 tick 数，防止连续受击时疯狂起跳。
+     */
+    public final Setting<Integer> jumpResetCooldown = new Setting<>(8);
+
+    /**
      * Allow Baritone to assume it can walk on still water just like any other block.
      * This functionality is assumed to be provided by a separate library that might have imported Baritone.
      * <p>
